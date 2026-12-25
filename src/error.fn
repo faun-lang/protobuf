@@ -1,15 +1,15 @@
 export {DecodeError, Problem, failed}
 
-# What is wrong with bytes that could not be decoded.
+# The reason that bytes could not be decoded.
 #
-# - `Truncated`: they end inside a value.
-# - `Malformed`: they are not the encoding of any message.
-# - `NotUtf8`: a `String` has other bytes.
+# - `Truncated`: the bytes end inside a value.
+# - `Malformed`: the bytes are not the encoding of any message.
+# - `NotUtf8`: a `String` has bytes that are not UTF-8.
 # - `WrongType`: a field has a value that its kind cannot be read from.
-# - `NestedTooDeep`: more than a hundred messages are inside one another.
+# - `NestedTooDeep`: messages are nested more than a hundred deep.
 Problem = [Truncated, Malformed, NotUtf8, WrongType, NestedTooDeep]
 
-# Why bytes could not be decoded, and in which field.
+# A problem in bytes that could not be decoded, and the path to its field.
 #
 # With the `Person` of the first page, whose field 1 is text:
 #
@@ -32,7 +32,7 @@ DecodeError : {problem: Problem, path: List(Nat)}.(
     if path.is_empty() then text else "${text} in field ${numbers}"
   )
 
-  # Returns what is wrong, without the field.
+  # Returns the problem, without the field.
   problem : DecodeError -> Problem
   problem(error) -> error.problem
 
@@ -41,8 +41,8 @@ DecodeError : {problem: Problem, path: List(Nat)}.(
   path : DecodeError -> List(Nat)
   path(error) -> error.path
 
-  # Returns the error, of a value in a field, with the field's number added
-  # to its path.
+  # Returns the error with the number of the field that contains it added to the
+  # start of its path.
   within : (DecodeError, Nat) -> DecodeError
   within(DecodeError({problem, path}), number) ->
     DecodeError({problem, path: path.prepend(number)})

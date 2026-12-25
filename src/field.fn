@@ -3,8 +3,8 @@ import wire {Wire.*, read_wire, read_varint}
 
 export {Field, Decodable, ReadKind, decode, decode_delimited, merge_fields}
 
-# A message that can be decoded: what it is before any field is read, and
-# what it is after one more.
+# A message that can be decoded. `empty` is the message before any field is
+# read, and `merge_field` returns the message with one more field added.
 Decodable(a) = where a.empty : a & a.merge_field : (a, Field) -> Result(a, DecodeError)
 
 # A kind of value, such as `Int32`, that a field can be read as.
@@ -12,13 +12,13 @@ ReadKind(k, a) = where k.wire_type : Nat
   & k.default : a
   & k.decode : (k, Wire, Nat) -> Result(a, DecodeError)
 
-# The most messages inside one another, as in Google's implementations.
+# The deepest nesting of messages, as in Google's implementations.
 max_depth = 100
 
 # Decodes a message from all of the bytes.
 #
-# Of a field that occurs more than once, the last value counts, as
-# `Decodable.merge_field` decides.
+# `Decodable.merge_field` combines the values of a field that occurs more than
+# once, usually by keeping the last one.
 decode : List(U8) -> Result(a, DecodeError) where Decodable(a)
 decode(bytes) -> merge_fields(a.empty, bytes, max_depth)
 
@@ -84,8 +84,8 @@ Field : {number: Nat, wire: Wire, depth: Nat, bytes: List(U8)}.(
   number : Field -> Nat
   number(field) -> field.number
 
-  # Returns the field as it was encoded, its number included, for a program
-  # that passes on fields it does not know.
+  # Returns the field as it was encoded, including its number. A program can use
+  # this to pass on unknown fields.
   #
   # See also `Writer.write_encoded`.
   to_bytes : Field -> List(U8)
@@ -121,10 +121,10 @@ Field : {number: Nat, wire: Wire, depth: Nat, bytes: List(U8)}.(
     Ok(map.insert(entry.key, entry.value))
   )
 
-  # Reads the fields of a message into the one that the field had before, or
-  # into its `empty`.
+  # Reads a message from the field and merges it into the given one, which is
+  # the field's value so far, or `empty`.
   #
-  # The parts of a message may arrive in several fields of one number.
+  # A message can be split over several fields with the same number.
   # `Field.read` with `Message` would keep only the last part.
   merge_into : (Field, a) -> Result(a, DecodeError) where Decodable(a)
   merge_into(field, message) ->

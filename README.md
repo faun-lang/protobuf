@@ -45,7 +45,7 @@ protoc --faun_out=src person.proto
 `src` is the folder of your package's root module. Also name any
 `google/protobuf/*.proto` file that yours imports.
 
-## What a .proto file becomes
+## Faun types for a .proto file
 
 | Definition                          | Faun                                      |
 | ----------------------------------- | ----------------------------------------- |
@@ -65,37 +65,49 @@ A name that Faun's prelude or the generated code has gets a `_`, so
 
 ## Decisions
 
-- **A message is a plain record.** Build it from `Person.empty`, match on it and
-  compare it like any other value.
-- **Reading is a step for each field,** from `empty` to the message. That is
-  one pass, in the order the fields arrive, and gives the format's rules for
-  free: the last value counts, and a message in parts is merged.
-- **A type describes itself with three members,** `empty`, `merge_field` and
-  `write_to`. Generated types have no other access to the library than types
-  written by hand.
-- **A kind says how a value is encoded,** as `Int32` and `Sint32` do for the
-  same `Int`. One set of kinds serves single, optional, repeated, packed and
-  map fields.
-- **Unknown fields are kept,** as Google's implementations do, so a program
-  can pass on messages from a newer one. A type written by hand may drop them.
-- **`google.protobuf.Timestamp` is a message like any other,** and not Faun's
-  `Timestamp`, which has no place for unknown fields and would turn seconds and
-  nanoseconds that do not belong together into another moment. To convert one, use
-  `Timestamp.of_unix_nanoseconds(at.seconds * 1000000000 + at.nanos)`.
-  `Duration` is the same.
-- **Every enum has `Unrecognized`,** also one that proto2 calls closed, so a new
-  value from a sender is not an error.
-- **An error has a path.** `text that is not UTF-8 in field 4.1` is field 1 of
-  the message in field 4.
-- **An integer too large for its field is written modulo the field's size.**
-  Check it first where it may be. An unsigned field's type rules it out.
-- **A message inside a hundred others is rejected,** as by Google's
-  implementations, so that input cannot exhaust the stack.
-- **A required field that is absent is not an error.** A number or a text then
-  has its default, and a message is `Error(Missing)`.
-- **JSON, text format, extensions and services are left out.** An extension
-  is kept as an unknown field. The default that proto2 can give a field is
-  not generated: write `.ok_or(8080)`.
+A message is a plain record. You can build it from `Person.empty`, match on it
+and compare it like any other value.
+
+A message is read one field at a time, starting from `empty`, in the order the
+fields arrive. This also follows the format's rules for a field that occurs more
+than once: the last value is kept, and a message sent in parts is merged.
+
+Each type has three members that the library uses: `empty`, `merge_field` and
+`write_to`. Generated types and types written by hand work the same way.
+
+A kind, such as `Int32` or `Sint32`, chooses how a value is encoded. Both of
+those are for an `Int`. The same kinds work for single, optional, repeated,
+packed and map fields.
+
+Unknown fields are kept, as in Google's implementations, so a program can pass
+on messages from a newer one. A type written by hand may drop them.
+
+`google.protobuf.Timestamp` is a message like any other, and isn't converted to
+Faun's `Timestamp`. That type can't store unknown fields, and it would turn
+seconds and nanoseconds that don't belong together into a different moment. To
+convert one, use
+`Timestamp.of_unix_nanoseconds(at.seconds * 1000000000 + at.nanos)`. `Duration`
+works the same way.
+
+Every enum has an `Unrecognized` case, so a new value from a sender isn't an
+error. This includes enums that proto2 calls closed.
+
+An error has the path to the field. `text that is not UTF-8 in field 4.1` means
+field 1 of the message in field 4.
+
+An integer that is too large for its field is written modulo the field's size,
+so check it first if that could happen. This can't happen with an unsigned
+field, because of its type.
+
+A message nested more than a hundred deep is rejected, as in Google's
+implementations, so that input can't use up the stack.
+
+If a required field is missing, you don't get an error. A number or a text has
+its default value, and a message is `Error(Missing)`.
+
+JSON, text format, extensions and services aren't supported. An extension is
+kept as an unknown field. Defaults that a proto2 file sets for its fields aren't
+generated. For an optional field, write `.ok_or(8080)` where you read it.
 
 The step for each field follows
 [elm-protocol-buffers](https://github.com/eriktim/elm-protocol-buffers) and

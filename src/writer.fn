@@ -68,8 +68,8 @@ Writer : List(U8).(
     Writer(if k.wire_type == 3 then append_tag(bytes, number, 4) else bytes)
   )
 
-  # Writes the value unless it is the default of its kind, `0`, `False` or
-  # empty, which is what a reader has for a field that is absent.
+  # Writes the value unless it is the default of its kind: `0`, `False` or
+  # empty. A reader uses the default for a field that is absent.
   write_unless_default : (Writer, Nat, k, a) -> Writer
     where WriteKind(k, a) & k.default : a & Equatable(a)
   write_unless_default(out, number, kind, value) ->
@@ -90,7 +90,7 @@ Writer : List(U8).(
 
   # Writes the numbers of the list in one field, unless there are none.
   #
-  # The kind is one of numbers, `Boolean` or `Enum`.
+  # The kind must be a kind of number, `Boolean` or `Enum`.
   write_packed : (Writer, Nat, k, List(a)) -> Writer where WriteKind(k, a)
   write_packed(out, _, _, []) -> out
   write_packed(Writer(bytes), number, kind, values) -> (

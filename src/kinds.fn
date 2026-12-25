@@ -26,7 +26,7 @@ export {
 
 # An `int32`, as an `Int` from -2^31 to 2^31 - 1.
 #
-# Takes ten bytes for a negative number, where `Sint32` takes few.
+# A negative number takes ten bytes. As a `Sint32` it takes at most five.
 # A number outside the range is written modulo 2^32.
 Int32 : [Int32].(
   # The number that a tag has for the encoding of the value.
@@ -37,8 +37,8 @@ Int32 : [Int32].(
   default : Int
   default = 0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Int32, Wire, Nat) -> Result(Int, DecodeError)
@@ -53,7 +53,7 @@ Int32 : [Int32].(
 
 # An `int64`, as an `Int` from -2^63 to 2^63 - 1.
 #
-# Takes ten bytes for a negative number, where `Sint64` takes few.
+# A negative number takes ten bytes. `Sint64` takes fewer for one near zero.
 # A number outside the range is written modulo 2^64.
 Int64 : [Int64].(
   # The number that a tag has for the encoding of the value.
@@ -64,8 +64,8 @@ Int64 : [Int64].(
   default : Int
   default = 0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Int64, Wire, Nat) -> Result(Int, DecodeError)
@@ -88,8 +88,8 @@ Uint32 : [Uint32].(
   default : U32
   default = 0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Uint32, Wire, Nat) -> Result(U32, DecodeError)
@@ -112,8 +112,8 @@ Uint64 : [Uint64].(
   default : U64
   default = 0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Uint64, Wire, Nat) -> Result(U64, DecodeError)
@@ -139,8 +139,8 @@ Sint32 : [Sint32].(
   default : Int
   default = 0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Sint32, Wire, Nat) -> Result(Int, DecodeError)
@@ -166,8 +166,8 @@ Sint64 : [Sint64].(
   default : Int
   default = 0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Sint64, Wire, Nat) -> Result(Int, DecodeError)
@@ -190,8 +190,8 @@ Fixed32 : [Fixed32].(
   default : U32
   default = 0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Fixed32, Wire, Nat) -> Result(U32, DecodeError)
@@ -214,8 +214,8 @@ Fixed64 : [Fixed64].(
   default : U64
   default = 0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Fixed64, Wire, Nat) -> Result(U64, DecodeError)
@@ -240,8 +240,8 @@ Sfixed32 : [Sfixed32].(
   default : Int
   default = 0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Sfixed32, Wire, Nat) -> Result(Int, DecodeError)
@@ -266,8 +266,8 @@ Sfixed64 : [Sfixed64].(
   default : Int
   default = 0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Sfixed64, Wire, Nat) -> Result(Int, DecodeError)
@@ -290,8 +290,8 @@ Float : [Float].(
   default : F32
   default = 0.0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Float, Wire, Nat) -> Result(F32, DecodeError)
@@ -314,8 +314,8 @@ Double : [Double].(
   default : F64
   default = 0.0
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Double, Wire, Nat) -> Result(F64, DecodeError)
@@ -338,8 +338,8 @@ Boolean : [Boolean].(
   default : Bool
   default = False
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Boolean, Wire, Nat) -> Result(Bool, DecodeError)
@@ -354,9 +354,9 @@ Boolean : [Boolean].(
 
 # An enum, as a type of your own with a value for every number.
 #
-# Its `of_int` converts from a number, and its `to_int` back. A sender may
-# know more values than this program, so `of_int` keeps a number that it does
-# not know, as in `Other(7)`.
+# Its `of_int` converts from a number, and its `to_int` converts back. A newer
+# sender can use values that this program doesn't have, so `of_int` keeps an
+# unknown number, as in `Other(7)`.
 Enum : [Enum].(
   # The number that a tag has for the encoding of the value.
   wire_type : Nat
@@ -366,8 +366,8 @@ Enum : [Enum].(
   default : a where a.of_int : Int -> a
   default = a.of_int(0)
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Enum, Wire, Nat) -> Result(a, DecodeError) where a.of_int : Int -> a
@@ -382,7 +382,7 @@ Enum : [Enum].(
 
 # A `string`, as a `Str`.
 #
-# Reading fails with the problem `NotUtf8` on other bytes.
+# Reading bytes that are not UTF-8 fails with the problem `NotUtf8`.
 String : [String].(
   # The number that a tag has for the encoding of the value.
   wire_type : Nat
@@ -392,8 +392,8 @@ String : [String].(
   default : Str
   default = ""
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (String, Wire, Nat) -> Result(Str, DecodeError)
@@ -416,8 +416,8 @@ Bytes : [Bytes].(
   default : List(U8)
   default = []
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Bytes, Wire, Nat) -> Result(List(U8), DecodeError)
@@ -433,7 +433,7 @@ Bytes : [Bytes].(
 # A message, as a type of your own with the members of `Decodable` and
 # `Encodable`.
 #
-# Reads a group too.
+# This kind can also read a group.
 Message : [Message].(
   # The number that a tag has for the encoding of the value.
   wire_type : Nat
@@ -443,8 +443,8 @@ Message : [Message].(
   default : a where a.empty : a
   default = a.empty
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Message, Wire, Nat) -> Result(a, DecodeError) where Decodable(a)
@@ -458,8 +458,8 @@ Message : [Message].(
   encode(_, bytes, value) -> append_delimited(bytes, encode_message(value))
 )
 
-# A message between a start and an end, as a `group` in proto2 or a field with
-# `DELIMITED` encoding is written.
+# A message written between a start tag and an end tag, as for a `group` in
+# proto2 or a field with `DELIMITED` encoding.
 Group : [Group].(
   # The number that a tag has for the encoding of the value.
   wire_type : Nat
@@ -469,8 +469,8 @@ Group : [Group].(
   default : a where a.empty : a
   default = a.empty
 
-  # Reads an encoded value, in which messages may be nested as many levels
-  # deep as the number says.
+  # Reads an encoded value. The number is the most levels of nested messages to
+  # read.
   #
   # Use `Field.read` instead, which calls this.
   decode : (Group, Wire, Nat) -> Result(a, DecodeError) where Decodable(a)
@@ -515,7 +515,7 @@ append_delimited : (List(U8), List(U8)) -> List(U8)
 append_delimited(bytes, body) ->
   append_varint(bytes, U64.wrap(body.size())).concat(body)
 
-# Returns the integer that the bits are in two's complement.
+# Returns the integer that the bits represent in two's complement.
 signed32 : U32 -> Int
 signed32(bits) -> if bits < 0x80000000 then bits.to_int() else -(0 - bits).to_int()
 expect [0x7fffffff, 0x80000000, 0xffffffff].map(signed32) == [2147483647, -2147483648, -1]
