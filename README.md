@@ -115,14 +115,14 @@ the text in an extension to be checked.
 The time this library takes as a multiple of the time
 [prost](https://docs.rs/prost) takes, so below 1 is faster. The
 [benchmarks](https://github.com/faun-lang/benchmarks) repository has the
-programs, in `libraries/protobuf`.
+programs, in `libraries/protobuf`. Rust is built with link-time optimization.
 
 | Case                                      | Faun / Rust |
 | ----------------------------------------- | ----------- |
-| Decode orders: text, messages and a map   | 0.9x        |
-| Decode series: packed numbers             | 1.8x        |
-| Encode series                             | 2.0x        |
-| Encode orders                             | 2.7x        |
+| Decode orders: text, messages and a map   | 1.0x        |
+| Encode series: packed numbers             | 1.8x        |
+| Decode series                             | 2.2x        |
+| Encode orders                             | 3.6x        |
 
 A message with more than about 100 fields is slow to build: the compiler takes
 seconds for 200.
