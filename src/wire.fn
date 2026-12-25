@@ -1,0 +1,72 @@
+# The encoding of a field's value
+# (https://protobuf.dev/programming-guides/encoding).
+
+export {
+  Wire.*,
+  read_wire,
+  read_varint,
+  append_varint,
+  append_tag,
+}
+
+# A value as it is encoded, before a kind gives it a meaning.
+Wire : [
+  Varint(U64),
+  Fixed64(U64),
+  # Text, bytes, a message or packed numbers.
+  Delimited(List(U8)),
+  # The fields between the start and the end of a group.
+  Grouped(List(U8)),
+  Fixed32(U32),
+]
+
+# Reads a value of the wire type, which is not a group's.
+read_wire : (List(U8), Nat) -> Result((Wire, List(U8)), [Truncated, Malformed])
+read_wire(bytes, 0) -> read_varint(bytes).map(|(value, rest)| (Varint(value), rest))
+read_wire([a, b, c, d, e, f, g, h, *rest], 1) ->
+  Ok((Fixed64(U64.of_le_bytes(a, b, c, d, e, f, g, h)), rest))
+read_wire(bytes, 2) -> (
+  (size, rest) = read_varint(bytes)?
+  size = size.to_nat()
+  size <= rest.size() else return Error(Truncated)
+  Ok((Delimited(rest.keep(size)), rest.drop(size)))
+)
+read_wire([a, b, c, d, *rest], 5) -> Ok((Fixed32(U32.of_le_bytes(a, b, c, d)), rest))
+read_wire(_, 1 | 5) -> Error(Truncated)
+read_wire(_, _) -> Error(Malformed)
+expect read_wire([2, 'h', 'i', 0], 2).map(|(_, rest)| rest) == Ok([0])
+expect read_wire([3, 'h', 'i'], 2).map(|(_, rest)| rest) == Error(Truncated)
+expect read_wire([0, 0, 0], 5).map(|(_, rest)| rest) == Error(Truncated)
+expect read_wire([0], 7).map(|(_, rest)| rest) == Error(Malformed)
+
+# Reads an integer written seven bits to a byte, the lowest first.
+read_varint : List(U8) -> Result((U64, List(U8)), [Truncated, Malformed])
+read_varint(bytes) -> read_varint_after(0, 0, bytes)
+expect read_varint([0x96, 1, 7]) == Ok((150, [7]))
+expect read_varint([0x96]) == Error(Truncated)
+expect read_varint(List.repeat(0xff, 9).append(1)) == Ok((0xffffffffffffffff, []))
+expect read_varint(List.repeat(0x80, 10).append(0)) == Error(Malformed)
+
+# `shift` is the number of bits read into `value`.
+read_varint_after :
+  (U64, Nat, List(U8)) -> Result((U64, List(U8)), [Truncated, Malformed])
+read_varint_after(_, _, []) -> Error(Truncated)
+read_varint_after(value, shift, [byte, *rest]) -> (
+  value = value | (U64.of_u8(byte & 0x7f) << shift)
+  if byte < 0x80 then Ok((value, rest))
+  if shift < 63 then read_varint_after(value, shift + 7, rest)
+  else Error(Malformed)
+)
+
+append_varint : (List(U8), U64) -> List(U8)
+append_varint(bytes, value)
+  if value < 0x80 then bytes.append(U8.wrap(value))
+  else append_varint(bytes.append(U8.wrap(value) | 0x80), value >> 7)
+expect append_varint([], 0) == [0]
+expect append_varint([], 150) == [0x96, 1]
+expect append_varint([], 0xffffffffffffffff) == List.repeat(0xff, 9).append(1)
+
+append_tag : (List(U8), Nat, Nat) -> List(U8)
+append_tag(bytes, number, wire_type) ->
+  append_varint(bytes, U64.wrap(number * 8 + wire_type))
+expect append_tag([], 2, 1) == [0x11]

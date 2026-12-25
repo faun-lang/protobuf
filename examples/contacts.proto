@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package contacts;
+
+// Everyone in the address book, in the order they were added.
+message AddressBook {
+  repeated Person people = 1;
+}
+
+message Person {
+  string name = 1;
+  optional string email = 2;
+  repeated PhoneNumber phones = 3;
+
+  // How they would rather be reached.
+  oneof preferred {
+    PhoneNumber call = 4;
+    string write_to = 5;
+  }
+
+  enum PhoneType {
+    PHONE_TYPE_UNSPECIFIED = 0;
+    PHONE_TYPE_MOBILE = 1;
+    PHONE_TYPE_HOME = 2;
+    PHONE_TYPE_WORK = 3;
+  }
+
+  message PhoneNumber {
+    string number = 1;
+    PhoneType type = 2;
+  }
+}

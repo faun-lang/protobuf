@@ -1,0 +1,7 @@
+site/
+dist/
+__pycache__/
+/address_book
+/protoc-gen-faun
+/benchmarks/generated/
+/benchmarks/rust/target/

@@ -1,0 +1,162 @@
+import error {DecodeError, failed}
+import wire {Wire.*, read_wire, read_varint}
+
+export {Field, Decodable, ReadKind, decode, decode_delimited, merge_fields}
+
+# A message that can be decoded: what it is before any field is read, and
+# what it is after one more.
+Decodable(a) = where a.empty : a & a.merge_field : (a, Field) -> Result(a, DecodeError)
+
+# A kind of value, such as `Int32`, that a field can be read as.
+ReadKind(k, a) = where k.wire_type : Nat
+  & k.default : a
+  & k.decode : (k, Wire, Nat) -> Result(a, DecodeError)
+
+# The most messages inside one another, as in Google's implementations.
+max_depth = 100
+
+# Decodes a message from all of the bytes.
+#
+# Of a field that occurs more than once, the last value counts, as
+# `Decodable.merge_field` decides.
+decode : List(U8) -> Result(a, DecodeError) where Decodable(a)
+decode(bytes) -> merge_fields(a.empty, bytes, max_depth)
+
+# Decodes a message that starts with its size, and returns it with the bytes
+# after it.
+#
+# Fails with the problem `Truncated` when more bytes are needed. See also
+# `encode_delimited`.
+decode_delimited : List(U8) -> Result((a, List(U8)), DecodeError) where Decodable(a)
+decode_delimited(bytes) -> (
+  (wire, rest) = read_wire(bytes, 2).or_else(failed)?
+  wire is Delimited(body) else return failed(Malformed)
+  Ok((decode(body)?, rest))
+)
+
+# A field of an encoded message: its number and its value.
+Field : {number: Nat, wire: Wire, depth: Nat, bytes: List(U8)}.(
+  # Returns the number that the field has in the message's definition.
+  number : Field -> Nat
+  number(field) -> field.number
+
+  # Returns the field as it was encoded, its number included, for a program
+  # that passes on fields it does not know.
+  #
+  # See also `Writer.write_encoded`.
+  to_bytes : Field -> List(U8)
+  to_bytes(field) -> field.bytes
+
+  # Reads the value of a field that occurs once.
+  read : (Field, k) -> Result(a, DecodeError) where ReadKind(k, a)
+  read(field, kind) -> located(kind.decode(field.wire, field.depth), field)
+
+  # Reads the value of a repeated field and adds it to the end of the list.
+  #
+  # Reads packed numbers too, which are many values in one field.
+  append_to : (Field, List(a), k) -> Result(List(a), DecodeError) where ReadKind(k, a)
+  append_to(field, values, kind) -> field.wire is (
+    Delimited(bytes) if k.wire_type != 2 then
+      located(append_packed(values, bytes, kind), field)
+    _ then Ok(values.append(field.read(kind)?))
+  )
+
+  # Reads an entry of a map field, given the kinds of its key and its value,
+  # and binds the key to the value.
+  insert_into :
+    (Field, Map(a, b), j, k) -> Result(Map(a, b), DecodeError)
+    where ReadKind(j, a) & ReadKind(k, b) & Hashable(a)
+  insert_into(field, map, key_kind, value_kind) -> (
+    entry = merged(field, {key: j.default, value: k.default}, |so_far, part|
+      part.number is (
+        1 then Ok({key: part.read(key_kind)?, *so_far})
+        2 then Ok({value: part.read(value_kind)?, *so_far})
+        _ then Ok(so_far)
+      )
+    )?
+    Ok(map.insert(entry.key, entry.value))
+  )
+
+  # Reads the fields of a message into the one that the field had before, or
+  # into its `empty`.
+  #
+  # The parts of a message may arrive in several fields of one number.
+  # `Field.read` with `Message` would keep only the last part.
+  merge_into : (Field, a) -> Result(a, DecodeError) where Decodable(a)
+  merge_into(field, message) ->
+    merged(field, message, |so_far, part| so_far.merge_field(part))
+)
+
+located : (Result(a, DecodeError), Field) -> Result(a, DecodeError)
+located(result, field) -> result.map_error(.within(field.number))
+
+append_packed : (List(a), List(U8), k) -> Result(List(a), DecodeError) where ReadKind(k, a)
+append_packed(values, [], _) -> Ok(values)
+append_packed(values, bytes, kind) -> (
+  (wire, rest) = read_wire(bytes, k.wire_type).or_else(failed)?
+  append_packed(values.append(kind.decode(wire, 0)?), rest, kind)
+)
+
+# Reads the fields of the message inside a field.
+merged : (Field, a, (a, Field) -> Result(a, DecodeError)) -> Result(a, DecodeError)
+merged(field, message, merge) -> field.wire is (
+  (Delimited(bytes) | Grouped(bytes)) then
+    located(fold_fields(message, bytes, field.depth, merge), field)
+  _ then located(failed(WrongType), field)
+)
+
+# Reads the fields of a message inside at most `depth` others.
+merge_fields : (a, List(U8), Nat) -> Result(a, DecodeError) where Decodable(a)
+merge_fields(message, bytes, depth) ->
+  fold_fields(message, bytes, depth, |so_far, field| so_far.merge_field(field))
+
+fold_fields :
+  (a, List(U8), Nat, (a, Field) -> Result(a, DecodeError)) -> Result(a, DecodeError)
+fold_fields(message, [], _, _) -> Ok(message)
+fold_fields(message, bytes, depth, merge) -> (
+  depth > 0 else return failed(TooDeep)
+  (field, rest) = read_field(bytes, depth - 1)?
+  fold_fields(merge(message, field)?, rest, depth, merge)
+)
+
+read_field : (List(U8), Nat) -> Result((Field, List(U8)), DecodeError)
+read_field(bytes, depth) -> (
+  ({number, wire_type}, after) = read_tag(bytes).or_else(failed)?
+  (wire, rest) = read_value(after, number, wire_type, depth).or_else(|problem|
+    failed(problem).map_error(.within(number))
+  )?
+  encoded = bytes.keep(bytes.size() - rest.size())
+  Ok((Field({number, wire, depth, bytes: encoded}), rest))
+)
+
+read_tag :
+  List(U8) -> Result(({number: Nat, wire_type: Nat}, List(U8)), [Truncated, Malformed])
+read_tag(bytes) -> (
+  (tag, rest) = read_varint(bytes)?
+  in_five_bytes = bytes.size() - rest.size() <= 5
+  8 <= tag & tag <= 0xffffffff & in_five_bytes else return Error(Malformed)
+  Ok(({number: (tag >> 3).to_nat(), wire_type: (tag & 7).to_nat()}, rest))
+)
+expect read_tag([8]) == Ok(({number: 1, wire_type: 0}, []))
+expect read_tag([0]) == Error(Malformed)
+expect read_tag([0x88, 0x80, 0x80, 0x80, 0x80, 0]) == Error(Malformed)
+
+read_value :
+  (List(U8), Nat, Nat, Nat) -> Result((Wire, List(U8)), [Truncated, Malformed, TooDeep])
+read_value(bytes, number, 3, depth) -> (
+  (end, rest) = read_group(bytes, number, depth)?
+  Ok((Grouped(bytes.keep(bytes.size() - end.size())), rest))
+)
+read_value(bytes, _, wire_type, _) -> read_wire(bytes, wire_type)
+
+# Skips the fields of a group. Returns the bytes from the tag that ends it, and
+# those after the tag.
+read_group :
+  (List(U8), Nat, Nat) -> Result((List(U8), List(U8)), [Truncated, Malformed, TooDeep])
+read_group(bytes, group, depth) -> (
+  depth > 0 else return Error(TooDeep)
+  ({number, wire_type}, after) = read_tag(bytes)?
+  if wire_type == 4 & number == group return Ok((bytes, after))
+  (_, rest) = read_value(after, number, wire_type, depth - 1)?
+  read_group(rest, group, depth)
+)

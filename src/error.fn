@@ -1,0 +1,51 @@
+export {DecodeError, failed}
+
+Problem = [Truncated, Malformed, NotUtf8, WrongType, TooDeep]
+
+# Why bytes could not be decoded, and in which field.
+DecodeError : {problem: Problem, path: List(Nat)}.(
+  # Describes the error in words, with the numbers of the fields that lead to
+  # it.
+  message : DecodeError -> Str
+  message(DecodeError({problem, path})) -> (
+    text = problem_message(problem)
+    numbers = path.map(.inspect()).join(".")
+    if path.is_empty() then text else "${text} in field ${numbers}"
+  )
+
+  # Returns what is wrong.
+  #
+  # `Truncated` bytes end inside a value, `Malformed` ones are no encoding of
+  # any message, `NotUtf8` is text with other bytes, `WrongType` is a value
+  # that its field's kind cannot have, and `TooDeep` is a hundred messages
+  # inside one another.
+  problem : DecodeError -> Problem
+  problem(error) -> error.problem
+
+  # Returns the number of the field with the problem, after those of the
+  # fields that contain it, the outermost first.
+  path : DecodeError -> List(Nat)
+  path(error) -> error.path
+
+  # Returns the error, of a value in a field, with the field's number added
+  # to its path.
+  within : (DecodeError, Nat) -> DecodeError
+  within(DecodeError({problem, path}), number) ->
+    DecodeError({problem, path: path.prepend(number)})
+
+  # Returns whether two errors have the same problem in the same field.
+  equals : (DecodeError, DecodeError) -> Bool
+
+  # Returns the error as Faun writes a value. See `message` for its text.
+  inspect : DecodeError -> Str
+)
+
+problem_message : Problem -> Str
+problem_message(Truncated) -> "the bytes end too early"
+problem_message(Malformed) -> "malformed bytes"
+problem_message(NotUtf8) -> "text that is not UTF-8"
+problem_message(WrongType) -> "a value of the wrong type"
+problem_message(TooDeep) -> "messages nested too deeply"
+
+failed : Problem -> Result(a, DecodeError)
+failed(problem) -> Error(DecodeError({problem, path: []}))

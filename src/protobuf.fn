@@ -1,0 +1,215 @@
+# Reads and writes messages in the Protocol Buffers binary encoding.
+#
+# `protoc-gen-faun` writes a type for each message of a .proto file. A type can
+# also be written by hand, with as many of the fields as a program needs:
+#
+# ```ruby
+# # message Person { string name = 1; int32 id = 2; repeated string emails = 3; }
+# Person : {name: Str, id: Int, emails: List(Str)}.(
+#   empty : Person
+#   empty = Person({name: "", id: 0, emails: []})
+#
+#   merge_field : (Person, Field) -> Result(Person, DecodeError)
+#   merge_field(person, field) -> field.number() is (
+#     1 then Ok(Person({name: field.read(String)?, *person}))
+#     2 then Ok(Person({id: field.read(Int32)?, *person}))
+#     3 then Ok(Person({emails: field.append_to(person.emails, String)?, *person}))
+#     _ then Ok(person)
+#   )
+#
+#   write_to : (Person, Writer) -> Writer
+#   write_to(person, out) -> out
+#     .write_unless_default(1, String, person.name)
+#     .write_unless_default(2, Int32, person.id)
+#     .write_each(3, String, person.emails)
+#
+#   equals : (Person, Person) -> Bool
+# )
+#
+# ada = Person({name: "Ada", id: 7, *Person.empty})
+# expect decode(encode(ada)) == Ok(ada)
+# ```
+
+package {}
+
+import error {DecodeError}
+import field {Decodable, Field, ReadKind, decode, decode_delimited}
+import kinds {
+  Boolean.*,
+  Bytes.*,
+  Double.*,
+  Enum.*,
+  Fixed32.*,
+  Fixed64.*,
+  Float.*,
+  Group.*,
+  Int32.*,
+  Int64.*,
+  Message.*,
+  Sfixed32.*,
+  Sfixed64.*,
+  Sint32.*,
+  Sint64.*,
+  String.*,
+  Uint32.*,
+  Uint64.*,
+}
+import writer {Encodable, WriteKind, Writer, encode, encode_delimited}
+
+export {
+  # Messages
+  decode,
+  decode_delimited,
+  DecodeError,
+  encode,
+  encode_delimited,
+  # Writing a message type by hand
+  Decodable,
+  Field,
+  ReadKind,
+  Encodable,
+  Writer,
+  WriteKind,
+  # Kinds of integers
+  Int32.*,
+  Int64.*,
+  Uint32.*,
+  Uint64.*,
+  Sint32.*,
+  Sint64.*,
+  Fixed32.*,
+  Fixed64.*,
+  Sfixed32.*,
+  Sfixed64.*,
+  # Other kinds
+  Boolean.*,
+  Enum.*,
+  Float.*,
+  Double.*,
+  String.*,
+  Bytes.*,
+  Message.*,
+  Group.*,
+}
+
+# The message that the tests read and write.
+Sample : {
+  text: Str,
+  numbers: List(Int),
+  color: Color,
+  child: Result(Sample, [Missing]),
+  group: Result(Sample, [Missing]),
+  counts: Map(Str, Int),
+  unknown: List(U8)
+}.(
+  empty : Sample
+  empty = Sample({
+    text: "",
+    numbers: [],
+    color: Red,
+    child: Error(Missing),
+    group: Error(Missing),
+    counts: Map.empty,
+    unknown: []
+  })
+
+  merge_field : (Sample, Field) -> Result(Sample, DecodeError)
+  merge_field(sample, field) -> field.number() is (
+    1 then Ok(Sample({text: field.read(String)?, *sample}))
+    2 then Ok(Sample({numbers: field.append_to(sample.numbers, Sint32)?, *sample}))
+    3 then Ok(Sample({color: field.read(Enum)?, *sample}))
+    4 then Ok(Sample({child: Ok(field.merge_into(sample.child.ok_or(empty))?), *sample}))
+    5 then Ok(Sample({group: Ok(field.merge_into(sample.group.ok_or(empty))?), *sample}))
+    6 then Ok(Sample({counts: field.insert_into(sample.counts, String, Int64)?, *sample}))
+    _ then Ok(Sample({unknown: sample.unknown.concat(field.to_bytes()), *sample}))
+  )
+
+  write_to : (Sample, Writer) -> Writer
+  write_to(sample, out) -> out
+    .write_unless_default(1, String, sample.text)
+    .write_packed(2, Sint32, sample.numbers)
+    .write_unless_default(3, Enum, sample.color)
+    .write_if_present(4, Message, sample.child)
+    .write_if_present(5, Group, sample.group)
+    .write_map(6, String, Int64, sample.counts)
+    .write_encoded(sample.unknown)
+
+  equals : (Sample, Sample) -> Bool
+
+  inspect : Sample -> Str
+)
+
+Color : [Red, Blue, Other(Int)].(
+  of_int : Int -> Color
+  of_int(0) -> Red
+  of_int(1) -> Blue
+  of_int(number) -> Other(number)
+
+  to_int : Color -> Int
+  to_int(Red) -> 0
+  to_int(Blue) -> 1
+  to_int(Other(number)) -> number
+
+  equals : (Color, Color) -> Bool
+
+  inspect : Color -> Str
+)
+
+with_text : Str -> Sample
+with_text(text) -> Sample({text, *Sample.empty})
+
+read : List(U8) -> Result(Sample, DecodeError)
+read(bytes) -> decode(bytes)
+
+read_first : List(U8) -> Result((Sample, List(U8)), DecodeError)
+read_first(bytes) -> decode_delimited(bytes)
+
+# Returns what is wrong with the bytes, and in which field.
+mistake : List(U8) -> Str
+mistake(bytes) -> read(bytes).map_error(.message()).error_or("")
+
+full : Sample
+full = Sample({
+  text: "Zoë",
+  numbers: [0, -1, 2147483647, -2147483648],
+  color: Other(-7),
+  child: Ok(with_text("child")),
+  group: Ok(with_text("group")),
+  counts: Map.of_list([("", 0), ("low", -9223372036854775808)]),
+  unknown: [0x7d, 1, 2, 3, 4]
+})
+expect read(encode(full)) == Ok(full)
+expect encode(Sample.empty) == []
+expect encode(with_text("hi")) == [0x0a, 2, 'h', 'i']
+
+# The last value counts, and numbers may be packed or not.
+expect read([0x0a, 1, 'a', 0x0a, 1, 'b']) == Ok(with_text("b"))
+expect read([0x10, 1, 0x12, 2, 2, 3, 0x10, 4]).map(.numbers) == Ok([-1, 1, -2, 2])
+
+# A message in parts is merged. An entry of a map may lack its key or value.
+expect read([0x22, 3, 0x0a, 1, 'a', 0x22, 2, 0x18, 1]).map(.child)
+  == Ok(Ok(Sample({color: Blue, *with_text("a")})))
+expect read([0x32, 0, 0x32, 2, 0x10, 5]).map(.counts) == Ok(Map.of_list([("", 5)]))
+
+expect mistake([0x0a, 2, 'a']) == "the bytes end too early in field 1"
+expect mistake([0x22, 3, 0x0a, 1, 0xff]) == "text that is not UTF-8 in field 4.1"
+expect mistake([0x08, 1]) == "a value of the wrong type in field 1"
+expect mistake([0x07]) == "malformed bytes"
+
+# A group ends with its own number.
+expect read([0x2b, 0x0a, 1, 'a', 0x2c]).map(.group) == Ok(Ok(with_text("a")))
+expect mistake([0x2b, 0x0a, 1, 'a', 0x24]) == "malformed bytes in field 5"
+expect mistake([0x2b, 0x0a, 1, 'a']) == "the bytes end too early in field 5"
+
+nested : Nat -> Sample
+nested(0) -> Sample.empty
+nested(depth) -> Sample({child: Ok(nested(depth - 1)), *Sample.empty})
+expect read(encode(nested(99))).is_ok()
+expect read(encode(nested(101))).map_error(.problem()) == Error(TooDeep)
+expect mistake(List.repeat(0x2b, 1000)).starts_with("messages nested too deeply")
+
+two : List(U8)
+two = encode_delimited(with_text("a")).concat(encode_delimited(with_text("b")))
+expect read_first(two) == Ok((with_text("a"), encode_delimited(with_text("b"))))
+expect read_first([4, 0x0a]).map_error(.problem()) == Error(Truncated)
+expect read_first([]).map_error(.problem()) == Error(Truncated)

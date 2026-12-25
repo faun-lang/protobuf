@@ -1,0 +1,405 @@
+# What a .proto file defines, resolved to the Faun code that it becomes.
+
+import faun {Set}
+import descriptor {
+  EnumDescriptor.*,
+  Features,
+  FieldDescriptor.*,
+  FileDescriptor.*,
+  Label.*,
+  MessageDescriptor.*,
+}
+import names {constructor_names, field_name, module_of, type_name, unique_names}
+
+export {
+  EnumType,
+  FieldForm.*,
+  FieldType,
+  MessageType,
+  Module,
+  Oneof,
+  Value,
+  module_types,
+  resolve,
+  TypeNames,
+}
+
+# The file that a .proto file becomes.
+Module = {
+  path: List(Str),
+  source: Str,
+  imports: List({path: List(Str), types: List(ImportedType)}),
+  messages: List(MessageType),
+  enums: List(EnumType)
+}
+
+# A type of another module and what this one calls it.
+ImportedType = {name: Str, local: Str}
+
+MessageType = {
+  name: Str,
+  comment: Str,
+  fields: List(FieldType),
+  oneofs: List(Oneof),
+  # The name of the field with the fields that are not in the definition.
+  unknown: Str
+}
+
+FieldType = {name: Str, comment: Str, number: Int, value: Value, form: FieldForm}
+
+# How a field is stored, and when it is written.
+FieldForm : [
+  # Written unless it is the default.
+  Implicit,
+  # A `Result` that may be missing.
+  Explicit,
+  Required,
+  Expanded,
+  Packed,
+  # A map with keys of the kind given.
+  Keyed(Value)
+]
+
+# A kind of value, with the type and the default as Faun source.
+Value = {kind: Str, type: Str, default: Str}
+
+Oneof = {name: Str, comment: Str, type: Str, members: List(FieldType)}
+
+EnumType = {
+  name: Str,
+  comment: Str,
+  values: List({name: Str, comment: Str, number: Int}),
+  # Other names for a value.
+  aliases: List({name: Str, comment: Str, value: Str})
+}
+
+# Where each message and enum is, by its full name, as in `.package.Outer.Inner`.
+TypeNames = Map(Str, {path: List(Str), name: Str, definition: Definition})
+
+Definition = [EnumType(EnumDescriptor), MessageType(MessageDescriptor)]
+
+# A message or enum, taken from the messages around it.
+Nested = {names: List(Str), at: List(Int), settings: Settings, definition: Definition}
+
+# The same with the name that its type has in Faun.
+Named = {
+  name: Str,
+  names: List(Str),
+  at: List(Int),
+  settings: Settings,
+  definition: Definition
+}
+
+Settings = {
+  # The form of a field with one value, `Implicit`, `Explicit` or `Required`.
+  presence: FieldForm,
+  packed: Bool,
+  delimited: Bool
+}
+
+# Names that a type or a constructor cannot have: those of the prelude, and
+# those that the generated code uses.
+reserved : Set(Str)
+reserved = Set.of_list([
+  "Bool", "Boolean", "Bytes", "DecodeError", "Double", "Duration", "Enum", "Eq",
+  "Equatable", "Error", "F32", "F64", "False", "Field", "Fixed32", "Fixed64",
+  "Float", "Group", "Gt", "Hashable", "Hasher", "Host", "Int", "Int32", "Int64",
+  "List", "Lt", "Map", "Message", "Missing", "Mixer", "Nat", "Ok", "Order",
+  "Ordered", "Printable", "Result", "Set", "Sfixed32", "Sfixed64", "Sint32",
+  "Sint64", "SortedMap", "SortedSet", "Str", "String", "Timestamp", "True", "U16",
+  "U32", "U64", "U8", "Uint32", "Uint64", "Unrecognized", "Writer"
+])
+
+# Returns the types that a file defines.
+module_types : FileDescriptor -> TypeNames
+module_types(file) -> (
+  path = module_of(file.name)
+  start = if file.package_name.is_empty() then "" else ".${file.package_name}"
+  Map.of_list(definitions(file).map(|{names, name, definition, *}| (
+    inner = names.join(".")
+    ("${start}.${inner}", {path, name, definition})
+  )))
+)
+
+definitions : FileDescriptor -> List(Named)
+definitions(file) -> (
+  nested = all_nested(file)
+  names = unique_names(nested.map(|found| type_name(found.names)), reserved)
+  nested.zip(names).map(|({names: path_names, at, settings, definition}, name)|
+    {name, names: path_names, at, settings, definition}
+  )
+)
+
+all_nested : FileDescriptor -> List(Nested)
+all_nested(file) -> (
+  settings = file_settings(file)
+  messages = file.messages.with_index().flat_map(|(index, message)|
+    nested_in(message, [], [4, Int.of_nat(index)], settings)
+  )
+  messages.concat(nested_enums(file.enums, [], [5], settings))
+)
+
+nested_in : (MessageDescriptor, List(Str), List(Int), Settings) -> List(Nested)
+nested_in(message, outer, at, settings) -> (
+  names = outer.append(message.name)
+  settings = with_features(settings, message.options.features)
+  found = {names, at, settings, definition: MessageType(message)}
+  inner = message.messages.with_index().flat_map(|(index, nested)|
+    nested_in(nested, names, [*at, 3, Int.of_nat(index)], settings)
+  )
+  [found, *inner].concat(nested_enums(message.enums, names, at.append(4), settings))
+)
+
+nested_enums : (List(EnumDescriptor), List(Str), List(Int), Settings) -> List(Nested)
+nested_enums(enums, outer, at, settings) -> enums.with_index().map(|(index, enum)| {
+  names: outer.append(enum.name),
+  at: at.append(Int.of_nat(index)),
+  settings,
+  definition: EnumType(enum)
+})
+
+file_settings : FileDescriptor -> Settings
+file_settings(file) -> (
+  start = file.syntax is (
+    "proto3" then {presence: Implicit, packed: True, delimited: False}
+    "editions" then {presence: Explicit, packed: True, delimited: False}
+    _ then {presence: Explicit, packed: False, delimited: False}
+  )
+  with_features(start, file.options.features)
+)
+
+# The numbers are those of the enums in `FeatureSet`.
+with_features : (Settings, Features) -> Settings
+with_features(settings, features) -> {
+  presence: features.field_presence is (
+    1 then Explicit
+    2 then Implicit
+    3 then FieldForm.Required
+    _ then settings.presence
+  ),
+  packed: features.repeated_field_encoding is (
+    1 then True
+    2 then False
+    _ then settings.packed
+  ),
+  delimited: features.message_encoding is (
+    1 then False
+    2 then True
+    _ then settings.delimited
+  )
+}
+
+# Returns the Faun module for a file, given the types of every file that it
+# may import.
+resolve : (FileDescriptor, TypeNames) -> Module
+resolve(file, types) -> (
+  path = module_of(file.name)
+  defined = definitions(file).drop_if(|found| is_map_entry(found.definition))
+  own = Set.of_list(defined.map(.name)).union(reserved)
+  imported = Map.of_list(defined.flat_map(|found| referenced(found.definition, types)))
+    .to_list()
+    .drop_if(|(_, type)| type.path == path)
+  locals = unique_names(imported.map(|(_, type)| type.name), own)
+  names = imported.zip(locals).fold(types, |so_far, ((full, type), name)|
+    so_far.insert(full, {name, *type})
+  )
+  comments = Map.of_list(file.source.locations.map(|found| (found.path, found.comment)))
+  context = {names, comments, taken: own.union(Set.of_list(locals))}
+  {
+    path,
+    source: file.name,
+    imports: Map.grouped(imported.zip(locals), |((_, type), _)| type.path)
+      .to_list()
+      .map(|(module, found)| {
+        path: module,
+        types: found.map(|((_, type), local)| {name: type.name, local})
+      }),
+    messages: messages_of(defined, context),
+    enums: defined.flat_map(|found| found.definition is (
+      EnumType(enum) then [enum_type(enum, found, context)]
+      MessageType(_) then []
+    ))
+  }
+)
+
+Context = {names: TypeNames, comments: Map(List(Int), Str), taken: Set(Str)}
+
+is_map_entry : Definition -> Bool
+is_map_entry(definition) ->
+  definition is MessageType(message) & message.options.map_entry
+
+# Returns the types that a message's fields name, with the values of its maps.
+referenced : (Definition, TypeNames) -> List((Str, _))
+referenced(EnumType(_), _) -> []
+referenced(MessageType(message), types) -> message.fields.flat_map(|field|
+  types.get(field.type_name) is (
+    Ok({definition: MessageType(entry), *}) if entry.options.map_entry then
+      referenced(MessageType(entry), types)
+    Ok(type) then [(field.type_name, type)]
+    Error(Missing) then []
+  )
+)
+
+comment_at : (Context, List(Int)) -> Str
+comment_at(context, at) -> context.comments.get(at).ok_or("")
+
+messages_of : (List(Named), Context) -> List(MessageType)
+messages_of(defined, context) -> (
+  (_, messages) = defined.map_with_state(context, |so_far, found| found.definition is (
+    EnumType(_) then (so_far, [])
+    MessageType(message) then (
+      resolved = message_type(message, found, so_far)
+      taken = so_far.taken.union(Set.of_list(resolved.oneofs.map(.type)))
+      ({taken, *so_far}, [resolved])
+    )
+  ))
+  messages.flatten()
+)
+
+message_type : (MessageDescriptor, Named, Context) -> MessageType
+message_type(message, {name, at, settings, *}, context) -> (
+  fields = message.fields.with_index().map(|(index, field)| {
+    oneof: if field.proto3_optional then Error(Missing) else field.oneof,
+    type: field_type(field, at.concat([2, Int.of_nat(index)]), settings, context)
+  })
+  plain = fields.keep_if(.oneof.is_error()).map(.type)
+  oneofs = message.oneofs.with_index().flat_map(|(index, oneof)| (
+    index = Int.of_nat(index)
+    members = fields.keep_if(|field| field.oneof == Ok(index)).map(.type)
+    # An optional field of proto3 is in a oneof of its own.
+    if members.is_empty() then []
+    else [{
+      name: field_name(oneof.name),
+      comment: comment_at(context, at.concat([8, index])),
+      type: name.concat(type_name([oneof.name])),
+      members: with_names(members, constructors(members.map(.name)))
+    }]
+  ))
+  types = unique_names(oneofs.map(.type), context.taken)
+  names = plain.map(.name).concat(oneofs.map(.name)).append("unknown_fields")
+  names = unique_names(names, Set.empty)
+  (field_names, others) = names.split_at(plain.size())
+  {
+    name,
+    comment: comment_at(context, at),
+    fields: with_names(plain, field_names),
+    oneofs: oneofs.zip(types).zip(others).map(|((oneof, type), unique)|
+      {type, name: unique, *oneof}
+    ),
+    unknown: names.last().ok_or("unknown_fields")
+  }
+)
+
+with_names : (List(FieldType), List(Str)) -> List(FieldType)
+with_names(fields, names) -> fields.zip(names).map(|(field, name)| {name, *field})
+
+constructors : List(Str) -> List(Str)
+constructors(names) -> unique_names(names.map(|name| type_name([name])), reserved)
+
+field_type : (FieldDescriptor, List(Int), Settings, Context) -> FieldType
+field_type(field, at, settings, context) -> (
+  settings = with_features(settings, field.options.features)
+  value = value_of(field, settings, context.names)
+  {
+    name: field_name(field.name),
+    comment: comment_at(context, at),
+    number: field.number,
+    value: map_value(field, context.names).ok_or(value),
+    form: map_key(field, context.names) is (
+      Ok(key) then Keyed(key)
+      Error(Missing) then form_of(field, settings, value)
+    )
+  }
+)
+
+form_of : (FieldDescriptor, Settings, Value) -> FieldForm
+form_of(field, settings, value)
+  if field.label == Repeated then (
+    can_pack = !["String", "Bytes", "Message", "Group"].contains(value.kind)
+    if can_pack & field.options.packed.ok_or(settings.packed) then Packed else Expanded
+  )
+  # A message may require another of its own type, so it has no default.
+  if ["Message", "Group"].contains(value.kind) then Explicit
+  if field.label == Label.Required then FieldForm.Required
+  if field.proto3_optional then Explicit
+  else settings.presence
+
+map_key : (FieldDescriptor, TypeNames) -> Result(Value, [Missing])
+map_key(field, names) -> entry_field(field, names, 1)
+
+map_value : (FieldDescriptor, TypeNames) -> Result(Value, [Missing])
+map_value(field, names) -> entry_field(field, names, 2)
+
+entry_field : (FieldDescriptor, TypeNames, Int) -> Result(Value, [Missing])
+entry_field(field, names, number) -> (
+  names.get(field.type_name)?.definition is MessageType(entry) else return Error(Missing)
+  entry.options.map_entry else return Error(Missing)
+  part = entry.fields.find(|part| part.number == number)?
+  Ok(value_of(part, {presence: Implicit, packed: False, delimited: False}, names))
+)
+
+# The numbers are those of `FieldDescriptorProto.Type`.
+value_of : (FieldDescriptor, Settings, TypeNames) -> Value
+value_of(field, settings, names) -> (
+  type = names.get(field.type_name).map(.name).ok_or("")
+  field.type is (
+    1 then {kind: "Double", type: "F64", default: "0.0"}
+    2 then {kind: "Float", type: "F32", default: "0.0"}
+    3 then {kind: "Int64", type: "Int", default: "0"}
+    4 then {kind: "Uint64", type: "U64", default: "0"}
+    5 then {kind: "Int32", type: "Int", default: "0"}
+    6 then {kind: "Fixed64", type: "U64", default: "0"}
+    7 then {kind: "Fixed32", type: "U32", default: "0"}
+    8 then {kind: "Boolean", type: "Bool", default: "False"}
+    9 then {kind: "String", type: "Str", default: "\"\""}
+    12 then {kind: "Bytes", type: "List(U8)", default: "[]"}
+    13 then {kind: "Uint32", type: "U32", default: "0"}
+    14 then {kind: "Enum", type, default: "${type}.of_int(${first_number(field, names)})"}
+    15 then {kind: "Sfixed32", type: "Int", default: "0"}
+    16 then {kind: "Sfixed64", type: "Int", default: "0"}
+    17 then {kind: "Sint32", type: "Int", default: "0"}
+    18 then {kind: "Sint64", type: "Int", default: "0"}
+    _ if field.type == 10 | settings.delimited then
+      {kind: "Group", type, default: "${type}.empty"}
+    _ then {kind: "Message", type, default: "${type}.empty"}
+  )
+)
+
+# Returns the number of an enum's first value, which is its default.
+first_number : (FieldDescriptor, TypeNames) -> Int
+first_number(field, names) -> names.get(field.type_name).map(.definition) is (
+  Ok(EnumType(enum)) then enum.values.first().map(.number).ok_or(0)
+  _ then 0
+)
+
+enum_type : (EnumDescriptor, Named, Context) -> EnumType
+enum_type(enum, {name, names, at, *}, context) -> (
+  own_name = names.last().ok_or(name)
+  constructors = unique_names(
+    constructor_names(own_name, enum.values.map(.name)),
+    reserved
+  )
+  values = enum.values.zip(constructors).with_index().map(|(index, (value, constructor))| {
+    name: constructor,
+    comment: comment_at(context, at.concat([2, Int.of_nat(index)])),
+    number: value.number
+  })
+  first_names = values.reverse().fold(Map.empty, |found, value|
+    found.insert(value.number, value.name)
+  )
+  (kept, others) = values.partition(|value|
+    first_names.get(value.number) == Ok(value.name)
+  )
+  members = Set.of_list(["equals", "hash_into", "inspect", "of_int", "to_int"])
+  other_names = unique_names(others.map(|value| field_name(value.name)), members)
+  {
+    name,
+    comment: comment_at(context, at),
+    values: kept,
+    aliases: others.zip(other_names).map(|(value, other_name)| {
+      name: other_name,
+      comment: value.comment,
+      value: first_names.get(value.number).ok_or(value.name)
+    })
+  }
+)

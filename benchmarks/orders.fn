@@ -1,0 +1,61 @@
+# Reads messages that each follow their size, then counts or encodes them.
+# `src/orders.fn` is written by protoc-gen-faun.
+
+package {
+  uses: {
+    protobuf: "../src/protobuf"
+  }
+}
+
+import generated.orders {Purchase.*, Series.*}
+import protobuf {Decodable, DecodeError, decode_delimited, encode_delimited}
+
+main!(host) -> (
+  host.stdin.read_all!() is Ok(input) else return host.exit!(1)
+  task = host.args!().get(1).ok_or([])
+  result = task is (
+    ['c', 'o', 'u', 'n', 't', '-', 'o', *] then counted(items_in(input))
+    ['c', 'o', 'u', 'n', 't', *] then counted(values_in(input))
+    ['c', 'o', 'p', 'y', '-', 'o', *] then copied_orders(input)
+    _ then copied_series(input)
+  )
+  result is (
+    Ok(output) then (
+      _ = host.stdout.write!(output)
+      host.exit!(0)
+    )
+    Error(_) then host.exit!(1)
+  )
+)
+
+counted : Result(Nat, DecodeError) -> Result(List(U8), DecodeError)
+counted(count) -> count.map(|n| "${n}\n".to_utf8())
+
+items_in : List(U8) -> Result(Nat, DecodeError)
+items_in(input) -> (
+  orders = all_messages([], input)?
+  Ok(orders.map(|Purchase({items, *})| items.size()).sum())
+)
+
+values_in : List(U8) -> Result(Nat, DecodeError)
+values_in(input) -> (
+  series = all_messages([], input)?
+  Ok(series.map(|Series({values, *})| values.size()).sum())
+)
+
+copied_orders : List(U8) -> Result(List(U8), DecodeError)
+copied_orders(input) -> all_messages([], input).map(|orders|
+  orders.flat_map(|Purchase(order)| encode_delimited(Purchase(order)))
+)
+
+copied_series : List(U8) -> Result(List(U8), DecodeError)
+copied_series(input) -> all_messages([], input).map(|series|
+  series.flat_map(|Series(one)| encode_delimited(Series(one)))
+)
+
+all_messages : (List(a), List(U8)) -> Result(List(a), DecodeError) where Decodable(a)
+all_messages(messages, []) -> Ok(messages)
+all_messages(messages, input) -> (
+  (message, rest) = decode_delimited(input)?
+  all_messages(messages.append(message), rest)
+)

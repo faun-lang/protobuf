@@ -1,0 +1,29 @@
+# Runs the expectations of the library, the generator and the example, and
+# Google's conformance suite, on every pull request and on main.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/faun
+      - run: faun test --deny-warnings src/protobuf.fn
+      - run: faun test --deny-warnings generator/protoc-gen-faun.fn
+      - run: faun test --deny-warnings examples/address_book.fn
+      - run: faun docs src/protobuf.fn -o site --deny-warnings
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install grpcio-tools==1.86.1
+          echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"
+      - run: tests/generated.sh
+      - run: |
+          cd "$RUNNER_TEMP"
+          npm pack protobuf-conformance@37.0.0
+          tar xzf protobuf-conformance-37.0.0.tgz
+      - run: python3 tests/conformance/run.py "$RUNNER_TEMP/package"

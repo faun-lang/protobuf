@@ -1,0 +1,12 @@
+[package]
+name = "orders"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+prost = "0.14"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"

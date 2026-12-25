@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package orders;
+
+// A purchase in a shop: nested messages, text, enums and a oneof.
+message Purchase {
+  uint64 id = 1;
+  string customer = 2;
+  Status status = 3;
+  repeated Item items = 4;
+  Address address = 5;
+  optional string note = 6;
+  oneof payment {
+    string card = 7;
+    double cash = 8;
+  }
+  map<string, string> labels = 9;
+  fixed64 created = 10;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_PAID = 1;
+  STATUS_SENT = 2;
+}
+
+message Item {
+  string name = 1;
+  uint32 count = 2;
+  sint64 cents = 3;
+}
+
+message Address {
+  string street = 1;
+  string city = 2;
+  string country = 3;
+}
+
+// Readings of a sensor: packed numbers.
+message Series {
+  string name = 1;
+  repeated uint64 times = 2;
+  repeated sint32 changes = 3;
+  repeated double values = 4;
+}

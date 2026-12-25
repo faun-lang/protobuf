@@ -1,0 +1,288 @@
+# The parts of descriptor.proto and plugin.proto that the generator reads
+# (https://github.com/protocolbuffers/protobuf/tree/main/src/google/protobuf).
+
+import protobuf {
+  Boolean.*,
+  DecodeError,
+  Enum.*,
+  Field,
+  Int32.*,
+  Message.*,
+  String.*,
+}
+
+export {
+  EnumDescriptor.*,
+  EnumValue.*,
+  Features.*,
+  FieldDescriptor.*,
+  FieldOptions.*,
+  FileDescriptor.*,
+  FileOptions.*,
+  Label.*,
+  Location.*,
+  MessageDescriptor.*,
+  MessageOptions.*,
+  OneofDescriptor.*,
+  Request.*,
+  SourceCodeInfo.*,
+}
+
+# A `CodeGeneratorRequest`.
+Request : {file_to_generate: List(Str), proto_file: List(FileDescriptor)}.(
+  empty : Request
+  empty = Request({file_to_generate: [], proto_file: []})
+
+  merge_field : (Request, Field) -> Result(Request, DecodeError)
+  merge_field(request, field) -> field.number() is (
+    1 then Ok(Request({
+      file_to_generate: field.append_to(request.file_to_generate, String)?,
+      *request
+    }))
+    15 then Ok(Request({
+      proto_file: field.append_to(request.proto_file, Message)?,
+      *request
+    }))
+    _ then Ok(request)
+  )
+)
+
+# A `FileDescriptorProto`.
+FileDescriptor : {
+  name: Str,
+  package_name: Str,
+  messages: List(MessageDescriptor),
+  enums: List(EnumDescriptor),
+  options: FileOptions,
+  source: SourceCodeInfo,
+  syntax: Str
+}.(
+  empty : FileDescriptor
+  empty = FileDescriptor({
+    name: "",
+    package_name: "",
+    messages: [],
+    enums: [],
+    options: FileOptions.empty,
+    source: SourceCodeInfo.empty,
+    syntax: "proto2"
+  })
+
+  merge_field : (FileDescriptor, Field) -> Result(FileDescriptor, DecodeError)
+  merge_field(file, field) -> field.number() is (
+    1 then Ok(FileDescriptor({name: field.read(String)?, *file}))
+    2 then Ok(FileDescriptor({package_name: field.read(String)?, *file}))
+    4 then Ok(FileDescriptor({messages: field.append_to(file.messages, Message)?, *file}))
+    5 then Ok(FileDescriptor({enums: field.append_to(file.enums, Message)?, *file}))
+    8 then Ok(FileDescriptor({options: field.merge_into(file.options)?, *file}))
+    9 then Ok(FileDescriptor({source: field.merge_into(file.source)?, *file}))
+    12 then Ok(FileDescriptor({syntax: field.read(String)?, *file}))
+    _ then Ok(file)
+  )
+)
+
+FileOptions : {features: Features}.(
+  empty : FileOptions
+  empty = FileOptions({features: Features.empty})
+
+  merge_field : (FileOptions, Field) -> Result(FileOptions, DecodeError)
+  merge_field(options, field) -> field.number() is (
+    50 then Ok(FileOptions({features: field.merge_into(options.features)?}))
+    _ then Ok(options)
+  )
+)
+
+SourceCodeInfo : {locations: List(Location)}.(
+  empty : SourceCodeInfo
+  empty = SourceCodeInfo({locations: []})
+
+  merge_field : (SourceCodeInfo, Field) -> Result(SourceCodeInfo, DecodeError)
+  merge_field(source, field) -> field.number() is (
+    1 then Ok(SourceCodeInfo({locations: field.append_to(source.locations, Message)?}))
+    _ then Ok(source)
+  )
+)
+
+# The comment on one definition, which the path leads to from the file: the
+# number of a field, then an index into it, and so on.
+Location : {path: List(Int), comment: Str}.(
+  empty : Location
+  empty = Location({path: [], comment: ""})
+
+  merge_field : (Location, Field) -> Result(Location, DecodeError)
+  merge_field(location, field) -> field.number() is (
+    1 then Ok(Location({path: field.append_to(location.path, Int32)?, *location}))
+    3 then Ok(Location({comment: field.read(String)?, *location}))
+    _ then Ok(location)
+  )
+)
+
+# A `DescriptorProto`.
+MessageDescriptor : {
+  name: Str,
+  fields: List(FieldDescriptor),
+  messages: List(MessageDescriptor),
+  enums: List(EnumDescriptor),
+  oneofs: List(OneofDescriptor),
+  options: MessageOptions
+}.(
+  empty : MessageDescriptor
+  empty = MessageDescriptor({
+    name: "",
+    fields: [],
+    messages: [],
+    enums: [],
+    oneofs: [],
+    options: MessageOptions.empty
+  })
+
+  merge_field : (MessageDescriptor, Field) -> Result(MessageDescriptor, DecodeError)
+  merge_field(message, field) -> field.number() is (
+    1 then Ok(MessageDescriptor({name: field.read(String)?, *message}))
+    2 then Ok(MessageDescriptor({
+      fields: field.append_to(message.fields, Message)?,
+      *message
+    }))
+    3 then Ok(MessageDescriptor({
+      messages: field.append_to(message.messages, Message)?,
+      *message
+    }))
+    4 then Ok(MessageDescriptor({
+      enums: field.append_to(message.enums, Message)?,
+      *message
+    }))
+    7 then Ok(MessageDescriptor({options: field.merge_into(message.options)?, *message}))
+    8 then Ok(MessageDescriptor({
+      oneofs: field.append_to(message.oneofs, Message)?,
+      *message
+    }))
+    _ then Ok(message)
+  )
+)
+
+MessageOptions : {map_entry: Bool, features: Features}.(
+  empty : MessageOptions
+  empty = MessageOptions({map_entry: False, features: Features.empty})
+
+  merge_field : (MessageOptions, Field) -> Result(MessageOptions, DecodeError)
+  merge_field(options, field) -> field.number() is (
+    7 then Ok(MessageOptions({map_entry: field.read(Boolean)?, *options}))
+    12 then Ok(MessageOptions({features: field.merge_into(options.features)?, *options}))
+    _ then Ok(options)
+  )
+)
+
+OneofDescriptor : {name: Str}.(
+  empty : OneofDescriptor
+  empty = OneofDescriptor({name: ""})
+
+  merge_field : (OneofDescriptor, Field) -> Result(OneofDescriptor, DecodeError)
+  merge_field(oneof, field) -> field.number() is (
+    1 then Ok(OneofDescriptor({name: field.read(String)?}))
+    _ then Ok(oneof)
+  )
+)
+
+# A `FieldDescriptorProto`.
+FieldDescriptor : {
+  name: Str,
+  number: Int,
+  label: Label,
+  type: Int,
+  type_name: Str,
+  options: FieldOptions,
+  oneof: Result(Int, [Missing]),
+  proto3_optional: Bool
+}.(
+  empty : FieldDescriptor
+  empty = FieldDescriptor({
+    name: "",
+    number: 0,
+    label: Optional,
+    type: 0,
+    type_name: "",
+    options: FieldOptions.empty,
+    oneof: Error(Missing),
+    proto3_optional: False
+  })
+
+  merge_field : (FieldDescriptor, Field) -> Result(FieldDescriptor, DecodeError)
+  merge_field(descriptor, field) -> field.number() is (
+    1 then Ok(FieldDescriptor({name: field.read(String)?, *descriptor}))
+    3 then Ok(FieldDescriptor({number: field.read(Int32)?, *descriptor}))
+    4 then Ok(FieldDescriptor({label: field.read(Enum)?, *descriptor}))
+    5 then Ok(FieldDescriptor({type: field.read(Int32)?, *descriptor}))
+    6 then Ok(FieldDescriptor({type_name: field.read(String)?, *descriptor}))
+    8 then Ok(FieldDescriptor({
+      options: field.merge_into(descriptor.options)?,
+      *descriptor
+    }))
+    9 then Ok(FieldDescriptor({oneof: Ok(field.read(Int32)?), *descriptor}))
+    17 then Ok(FieldDescriptor({proto3_optional: field.read(Boolean)?, *descriptor}))
+    _ then Ok(descriptor)
+  )
+)
+
+Label : [Optional, Required, Repeated].(
+  of_int : Int -> Label
+  of_int(2) -> Required
+  of_int(3) -> Repeated
+  of_int(_) -> Optional
+
+  equals : (Label, Label) -> Bool
+)
+
+FieldOptions : {packed: Result(Bool, [Missing]), features: Features}.(
+  empty : FieldOptions
+  empty = FieldOptions({packed: Error(Missing), features: Features.empty})
+
+  merge_field : (FieldOptions, Field) -> Result(FieldOptions, DecodeError)
+  merge_field(options, field) -> field.number() is (
+    2 then Ok(FieldOptions({packed: Ok(field.read(Boolean)?), *options}))
+    21 then Ok(FieldOptions({features: field.merge_into(options.features)?, *options}))
+    _ then Ok(options)
+  )
+)
+
+# An `EnumDescriptorProto`.
+EnumDescriptor : {name: Str, values: List(EnumValue)}.(
+  empty : EnumDescriptor
+  empty = EnumDescriptor({name: "", values: []})
+
+  merge_field : (EnumDescriptor, Field) -> Result(EnumDescriptor, DecodeError)
+  merge_field(enum, field) -> field.number() is (
+    1 then Ok(EnumDescriptor({name: field.read(String)?, *enum}))
+    2 then Ok(EnumDescriptor({values: field.append_to(enum.values, Message)?, *enum}))
+    _ then Ok(enum)
+  )
+)
+
+EnumValue : {name: Str, number: Int}.(
+  empty : EnumValue
+  empty = EnumValue({name: "", number: 0})
+
+  merge_field : (EnumValue, Field) -> Result(EnumValue, DecodeError)
+  merge_field(value, field) -> field.number() is (
+    1 then Ok(EnumValue({name: field.read(String)?, *value}))
+    2 then Ok(EnumValue({number: field.read(Int32)?, *value}))
+    _ then Ok(value)
+  )
+)
+
+# The settings of a `FeatureSet` that change the code. Zero is one not given.
+Features : {field_presence: Int, repeated_field_encoding: Int, message_encoding: Int}.(
+  empty : Features
+  empty = Features({
+    field_presence: 0,
+    repeated_field_encoding: 0,
+    message_encoding: 0
+  })
+
+  merge_field : (Features, Field) -> Result(Features, DecodeError)
+  merge_field(features, field) -> field.number() is (
+    1 then Ok(Features({field_presence: field.read(Int32)?, *features}))
+    3 then Ok(Features({repeated_field_encoding: field.read(Int32)?, *features}))
+    5 then Ok(Features({message_encoding: field.read(Int32)?, *features}))
+    _ then Ok(features)
+  )
+)

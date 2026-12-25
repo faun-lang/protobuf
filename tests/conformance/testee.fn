@@ -1,0 +1,56 @@
+# The program that the official conformance suite tests, for one type of
+# message. `run.py` writes the modules that this imports, and an entry for each
+# type that calls `answer!`.
+
+import conformance.conformance {
+  ConformanceRequest,
+  ConformanceRequestPayload.*,
+  ConformanceResponse,
+  ConformanceResponseResult.*,
+  WireFormat.*,
+}
+import faun.host {Host}
+import protobuf {Decodable, DecodeError, Encodable, decode, encode}
+
+export {answer!}
+
+# Answers each request about the type with the name, which the example has. A
+# request and a response follow their size in four bytes, the lowest first.
+answer! : (Host, List(U8), Str, a) => [] where Decodable(a) & Encodable(a)
+answer!(host, [a0, a1, a2, a3, *rest], name, example)
+  if rest.size() >= U32.of_le_bytes(a0, a1, a2, a3).to_nat() then (
+    size = U32.of_le_bytes(a0, a1, a2, a3).to_nat()
+    response = encode(respond(rest.keep(size), name, example))
+    (b0, b1, b2, b3) = U32.wrap(response.size()).to_le_bytes()
+    _ = host.stdout.write!([b0, b1, b2, b3, *response])
+    answer!(host, rest.drop(size), name, example)
+  )
+answer!(host, bytes, name, example) -> host.stdin.read_some!(65536) is (
+  Ok(Data(more)) then answer!(host, bytes.concat(more), name, example)
+  _ then host.exit!(0)
+)
+
+respond : (List(U8), Str, a) -> ConformanceResponse where Decodable(a) & Encodable(a)
+respond(bytes, name, example) -> (
+  result = decode(bytes) is (
+    Ok(request) then tested(request, name, example)
+    Error(error) then RuntimeError(error.message())
+  )
+  ConformanceResponse({result: Ok(result), *ConformanceResponse.empty})
+)
+
+tested : (ConformanceRequest, Str, a) -> ConformanceResponseResult
+  where Decodable(a) & Encodable(a)
+tested(request, name, example) -> (
+  request.message_type == name else return Skipped("another type")
+  request.requested_output_format == Protobuf else return Skipped("another format")
+  request.payload is Ok(ConformanceRequestPayload.ProtobufPayload(bytes)) else
+    return Skipped("another format")
+  decode_like(example, bytes) is (
+    Ok(message) then ConformanceResponseResult.ProtobufPayload(encode(message))
+    Error(error) then ParseError(error.message())
+  )
+)
+
+decode_like : (a, List(U8)) -> Result(a, DecodeError) where Decodable(a)
+decode_like(_, bytes) -> decode(bytes)

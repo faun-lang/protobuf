@@ -1,0 +1,71 @@
+# A plugin for `protoc` that writes a Faun module for each .proto file:
+#
+#     protoc --plugin=protoc-gen-faun --faun_out=src person.proto
+
+package {
+  uses: {
+    protobuf: "../src/protobuf"
+  }
+}
+
+import descriptor {Request}
+import protobuf {Int32.*, Message.*, String.*, Uint64.*, Writer, decode, encode}
+import names {module_of}
+import schema {module_types, resolve}
+import source {source_of}
+
+# A `CodeGeneratorResponse.File`.
+OutputFile : {name: Str, content: Str}.(
+  write_to : (OutputFile, Writer) -> Writer
+  write_to(file, out) -> out.write(1, String, file.name).write(15, String, file.content)
+)
+
+# A `CodeGeneratorResponse`.
+Response : List(OutputFile).(
+  write_to : (Response, Writer) -> Writer
+  write_to(Response(files), out) -> out
+    .write(2, Uint64, supports_proto3_optional + supports_editions)
+    .write(3, Int32, edition_proto2)
+    .write(4, Int32, edition_2024)
+    .write_each(15, Message, files)
+)
+
+supports_proto3_optional : U64
+supports_proto3_optional = 1
+
+supports_editions : U64
+supports_editions = 2
+
+edition_proto2 : Int
+edition_proto2 = 998
+
+edition_2024 : Int
+edition_2024 = 1001
+
+main!(host) -> (
+  host.stdin.read_all!() is Ok(input) else return host.exit!(1)
+  generated(input) is (
+    Ok(response) then (
+      _ = host.stdout.write!(encode(response))
+      host.exit!(0)
+    )
+    Error(error) then (
+      _ = host.stderr.write!("cannot read the request: ${error.message()}\n".to_utf8())
+      host.exit!(1)
+    )
+  )
+)
+
+generated : List(U8) -> _
+generated(input) -> (
+  request = decode(input)?
+  Request({file_to_generate, proto_file}) = request
+  types = proto_file.fold(Map.empty, |so_far, file|
+    module_types(file).fold(so_far, |all, name, type| all.insert(name, type))
+  )
+  wanted = proto_file.keep_if(|file| file_to_generate.contains(file.name))
+  Ok(Response(wanted.map(|file| (
+    path = module_of(file.name).join("/")
+    OutputFile({name: "${path}.fn", content: source_of(resolve(file, types))})
+  ))))
+)

@@ -1,0 +1,112 @@
+# The Faun names for what a .proto file defines.
+
+import faun {Set}
+
+export {
+  module_of,
+  field_name,
+  type_name,
+  constructor_names,
+  unique_names,
+}
+
+# Returns the module that a .proto file's types are written to.
+module_of : Str -> List(Str)
+module_of(path) -> path.drop_suffix(".proto").split("/").map(|part| (
+  letters = part.to_utf8().map(|byte| if is_name_byte(byte) then byte else '_')
+  without_keywords(text_of(letters))
+))
+expect module_of("google/protobuf/any.proto") == ["google", "protobuf", "any"]
+expect module_of("my-api/import.proto") == ["my_api", "import_"]
+
+# Returns the name in lower case, with a `_` between its words.
+field_name : Str -> Str
+field_name(name) -> (
+  words = words_of(name).map(lower_case)
+  without_keywords(words.join("_"))
+)
+expect ["userId", "user_id", "FIELD_NAME11", "__x", "is"].map(field_name) ==
+  ["user_id", "user_id", "field_name11", "x", "is_"]
+
+# Returns the name of a type inside others, given the names of all of them.
+type_name : List(Str) -> Str
+type_name(names) -> names.flat_map(words_of).map(capitalized).join("")
+expect type_name(["Person", "PhoneType"]) == "PersonPhoneType"
+expect type_name(["search_result", "HTTPCode"]) == "SearchResultHTTPCode"
+
+# Returns the constructors for an enum's values, without the prefix that is
+# the enum's name.
+constructor_names : (Str, List(Str)) -> List(Str)
+constructor_names(enum, values) -> (
+  prefix = words_of(enum).map(upper_case).join("_").concat("_")
+  values.map(|value| (
+    short = value.drop_prefix(prefix)
+    starts_with_letter = short.to_utf8().first().map(.is_ascii_letter()) == Ok(True)
+    kept = if starts_with_letter then short else value
+    words_of(kept).map(|word| capitalized(
+      if word == upper_case(word) then lower_case(word) else word
+    )).join("")
+  ))
+)
+expect constructor_names("PhoneType", ["PHONE_TYPE_MOBILE", "PHONE_TYPE_2G"]) ==
+  ["Mobile", "PhoneType2G"]
+
+# Returns the names with `_` after each that is reserved or that an earlier
+# one has.
+unique_names : (List(Str), Set(Str)) -> List(Str)
+unique_names(names, reserved) -> (
+  (_, unique) = names.map_with_state(reserved, |taken, name| (
+    free = free_name(name, taken)
+    (taken.insert(free), free)
+  ))
+  unique
+)
+expect unique_names(["a", "b", "a", "a"], Set.of_list(["b"])) == ["a", "b_", "a_", "a__"]
+
+free_name : (Str, Set(Str)) -> Str
+free_name(name, taken) ->
+  if taken.contains(name) then free_name(name.concat("_"), taken) else name
+
+without_keywords : Str -> Str
+without_keywords(name) -> if keywords.contains(name) then name.concat("_") else name
+
+keywords : List(Str)
+keywords =
+  ["else", "expect", "export", "if", "import", "is", "package", "return", "then", "where"]
+
+# Splits a name at each `_` and before each capital after a small letter or a
+# digit.
+words_of : Str -> List(Str)
+words_of(name) -> name.split("_").flat_map(humps).drop_if(.is_empty())
+expect words_of("_fooBar__baz9Qux") == ["foo", "Bar", "baz9", "Qux"]
+expect words_of("HTTPCode") == ["HTTPCode"]
+
+humps : Str -> List(Str)
+humps(word) -> (
+  start = {done: [], word: []}
+  {done, word: last} = word.to_utf8().fold(start, |{done, word: so_far}, byte|
+    if byte.is_ascii_upper() & so_far.last().map(.is_ascii_upper()) == Ok(False) then
+      {done: done.append(text_of(so_far)), word: [byte]}
+    else {done, word: so_far.append(byte)}
+  )
+  done.append(text_of(last))
+)
+
+capitalized : Str -> Str
+capitalized(word) -> word.to_utf8() is (
+  [first, *rest] then text_of([first.to_ascii_upper(), *rest])
+  [] then ""
+)
+
+lower_case : Str -> Str
+lower_case(word) -> text_of(word.to_utf8().map(.to_ascii_lower()))
+
+upper_case : Str -> Str
+upper_case(word) -> text_of(word.to_utf8().map(.to_ascii_upper()))
+
+is_name_byte : U8 -> Bool
+is_name_byte(byte) -> byte.is_ascii_letter() | byte.is_ascii_digit() | byte == '_'
+
+# The parser of .proto files accepts only ASCII names.
+text_of : List(U8) -> Str
+text_of(bytes) -> Str.from_ascii(bytes).ok_or("_")

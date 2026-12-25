@@ -1,0 +1,82 @@
+import wire {append_varint, append_tag}
+
+export {Writer, Encodable, WriteKind, encode, encode_delimited}
+
+# A message that can be encoded.
+Encodable(a) = where a.write_to : (a, Writer) -> Writer
+
+# A kind of value, such as `Int32`, that a field can be written as.
+WriteKind(k, a) = where k.wire_type : Nat & k.encode : (k, List(U8), a) -> List(U8)
+
+# Encodes a message.
+encode : a -> List(U8) where Encodable(a)
+encode(message) -> (
+  Writer(bytes) = message.write_to(Writer([]))
+  bytes
+)
+
+# Encodes a message after its size, so that it can be followed by others.
+encode_delimited : a -> List(U8) where Encodable(a)
+encode_delimited(message) -> (
+  body = encode(message)
+  append_varint([], U64.wrap(body.size())).concat(body)
+)
+
+# The fields written so far of a message being encoded.
+#
+# Each method writes a field at the end, given its number in the message's
+# definition and the kind of value it has there.
+Writer : List(U8).(
+  # Writes the value, even one that is the default of its kind.
+  write : (Writer, Nat, k, a) -> Writer where WriteKind(k, a)
+  write(Writer(bytes), number, kind, value) -> (
+    bytes = kind.encode(append_tag(bytes, number, k.wire_type), value)
+    Writer(if k.wire_type == 3 then append_tag(bytes, number, 4) else bytes)
+  )
+
+  # Writes the value unless it is the default of its kind, `0`, `False` or
+  # empty, which is what a reader has for a field that is absent.
+  write_unless_default : (Writer, Nat, k, a) -> Writer
+    where WriteKind(k, a) & k.default : a & Equatable(a)
+  write_unless_default(out, number, kind, value) ->
+    if value == k.default then out else out.write(number, kind, value)
+
+  # Writes the value if there is one, even one that is the default.
+  write_if_present : (Writer, Nat, k, Result(a, [Missing])) -> Writer
+    where WriteKind(k, a)
+  write_if_present(out, number, kind, found) -> found is (
+    Ok(value) then out.write(number, kind, value)
+    Error(Missing) then out
+  )
+
+  # Writes a field for each value of the list.
+  write_each : (Writer, Nat, k, List(a)) -> Writer where WriteKind(k, a)
+  write_each(out, number, kind, values) ->
+    values.fold(out, |so_far, value| so_far.write(number, kind, value))
+
+  # Writes the numbers of the list in one field, unless there are none.
+  #
+  # The kind is one of numbers, `Boolean` or `Enum`.
+  write_packed : (Writer, Nat, k, List(a)) -> Writer where WriteKind(k, a)
+  write_packed(out, _, _, []) -> out
+  write_packed(Writer(bytes), number, kind, values) -> (
+    body = values.fold([], |so_far, value| kind.encode(so_far, value))
+    size = U64.wrap(body.size())
+    Writer(append_varint(append_tag(bytes, number, 2), size).concat(body))
+  )
+
+  # Writes a field for each entry of the map, in its order, given the kinds of
+  # the keys and the values.
+  write_map : (Writer, Nat, j, k, Map(a, b)) -> Writer
+    where WriteKind(j, a) & WriteKind(k, b)
+  write_map(out, number, key_kind, value_kind, map) ->
+    map.fold(out, |Writer(bytes), key, value| (
+      Writer(body) = Writer([]).write(1, key_kind, key).write(2, value_kind, value)
+      size = U64.wrap(body.size())
+      Writer(append_varint(append_tag(bytes, number, 2), size).concat(body))
+    ))
+
+  # Writes fields that are encoded already, as `Field.to_bytes` returns them.
+  write_encoded : (Writer, List(U8)) -> Writer
+  write_encoded(Writer(bytes), fields) -> Writer(bytes.concat(fields))
+)
