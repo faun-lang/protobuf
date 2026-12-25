@@ -9,7 +9,7 @@ export {
   append_tag,
 }
 
-# A value as it is encoded, before a kind gives it a meaning.
+# An encoded value, before it is read as a kind.
 Wire : [
   Varint(U64),
   Fixed64(U64),
@@ -20,7 +20,7 @@ Wire : [
   Fixed32(U32),
 ]
 
-# Reads a value of the wire type, which is not a group's.
+# Reads a value of the wire type, which must not be that of a group.
 read_wire : (List(U8), Nat) -> Result((Wire, List(U8)), [Truncated, Malformed])
 read_wire(bytes, 0) -> read_varint(bytes).map(|(value, rest)| (Varint(value), rest))
 read_wire([a, b, c, d, e, f, g, h, *rest], 1) ->

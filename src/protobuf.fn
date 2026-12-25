@@ -165,7 +165,7 @@ read(bytes) -> decode(bytes)
 read_first : List(U8) -> Result((Sample, List(U8)), DecodeError)
 read_first(bytes) -> decode_delimited(bytes)
 
-# Returns what is wrong with the bytes, and in which field.
+# Returns the error message for the bytes, or `""` if they are valid.
 mistake : List(U8) -> Str
 mistake(bytes) -> read(bytes).map_error(.message()).error_or("")
 
