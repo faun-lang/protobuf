@@ -16,6 +16,13 @@ encode(message) -> (
 )
 
 # Encodes a message after its size, so that it can be followed by others.
+#
+# See also `decode_delimited`. With the `Person` of the first page:
+#
+# ```ruby
+# expect encode_delimited(Person({name: "A", *Person.empty})) == [3, 0x0a, 1, 'A']
+# expect encode_delimited(Person.empty) == [0]
+# ```
 encode_delimited : a -> List(U8) where Encodable(a)
 encode_delimited(message) -> (
   body = encode(message)
@@ -25,7 +32,34 @@ encode_delimited(message) -> (
 # The fields written so far of a message being encoded.
 #
 # Each method writes a field at the end, given its number in the message's
-# definition and the kind of value it has there.
+# definition and the kind of value it has there:
+#
+# ```ruby
+# # message Team {
+# #   string name = 1;
+# #   repeated sint32 scores = 2;
+# #   optional int32 rank = 3;
+# #   map<string, int32> ages = 4;
+# # }
+# Team : {
+#   name: Str,
+#   scores: List(Int),
+#   rank: Result(Int, [Missing]),
+#   ages: Map(Str, Int)
+# }.(
+#   write_to : (Team, Writer) -> Writer
+#   write_to(team, out) -> out
+#     .write_unless_default(1, String, team.name)
+#     .write_packed(2, Sint32, team.scores)
+#     .write_if_present(3, Int32, team.rank)
+#     .write_map(4, String, Int32, team.ages)
+# )
+#
+# new = Team({name: "", scores: [], rank: Error(Missing), ages: Map.empty})
+# expect encode(new) == []
+# expect encode(Team({rank: Ok(0), *new})) == [0x18, 0]
+# expect encode(Team({scores: [1, -2], *new})) == [0x12, 2, 2, 3]
+# ```
 Writer : List(U8).(
   # Writes the value, even one that is the default of its kind.
   write : (Writer, Nat, k, a) -> Writer where WriteKind(k, a)

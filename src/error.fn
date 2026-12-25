@@ -1,8 +1,27 @@
-export {DecodeError, failed}
+export {DecodeError, Problem, failed}
 
-Problem = [Truncated, Malformed, NotUtf8, WrongType, TooDeep]
+# What is wrong with bytes that could not be decoded.
+#
+# - `Truncated`: they end inside a value.
+# - `Malformed`: they are not the encoding of any message.
+# - `NotUtf8`: a `String` has other bytes.
+# - `WrongType`: a field has a value that its kind cannot be read from.
+# - `NestedTooDeep`: more than a hundred messages are inside one another.
+Problem = [Truncated, Malformed, NotUtf8, WrongType, NestedTooDeep]
 
 # Why bytes could not be decoded, and in which field.
+#
+# With the `Person` of the first page, whose field 1 is text:
+#
+# ```ruby
+# read : List(U8) -> Result(Person, DecodeError)
+# read(bytes) -> decode(bytes)
+# expect read([0x0a, 1, 0xff]).map_error(.message()) ==
+#   Error("text that is not UTF-8 in field 1")
+# expect read([0x0a, 1, 0xff]).map_error(.problem()) == Error(NotUtf8)
+# expect read([0x0a, 1, 0xff]).map_error(.path()) == Error([1])
+# expect read([0x0a, 5, 'A']).map_error(.problem()) == Error(Truncated)
+# ```
 DecodeError : {problem: Problem, path: List(Nat)}.(
   # Describes the error in words, with the numbers of the fields that lead to
   # it.
@@ -13,12 +32,7 @@ DecodeError : {problem: Problem, path: List(Nat)}.(
     if path.is_empty() then text else "${text} in field ${numbers}"
   )
 
-  # Returns what is wrong.
-  #
-  # `Truncated` bytes end inside a value, `Malformed` ones are no encoding of
-  # any message, `NotUtf8` is text with other bytes, `WrongType` is a value
-  # that its field's kind cannot have, and `TooDeep` is a hundred messages
-  # inside one another.
+  # Returns what is wrong, without the field.
   problem : DecodeError -> Problem
   problem(error) -> error.problem
 
@@ -45,7 +59,7 @@ problem_message(Truncated) -> "the bytes end too early"
 problem_message(Malformed) -> "malformed bytes"
 problem_message(NotUtf8) -> "text that is not UTF-8"
 problem_message(WrongType) -> "a value of the wrong type"
-problem_message(TooDeep) -> "messages nested too deeply"
+problem_message(NestedTooDeep) -> "messages nested too deeply"
 
 failed : Problem -> Result(a, DecodeError)
 failed(problem) -> Error(DecodeError({problem, path: []}))
