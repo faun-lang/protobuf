@@ -32,7 +32,7 @@
 
 package {}
 
-import error {DecodeError}
+import error {DecodeError, Problem}
 import field {Decodable, Field, ReadKind, decode, decode_delimited}
 import kinds {
   Boolean.*,
@@ -61,6 +61,7 @@ export {
   decode,
   decode_delimited,
   DecodeError,
+  Problem,
   encode,
   encode_delimited,
   # Writing a message type by hand
@@ -205,7 +206,7 @@ nested : Nat -> Sample
 nested(0) -> Sample.empty
 nested(depth) -> Sample({child: Ok(nested(depth - 1)), *Sample.empty})
 expect read(encode(nested(99))).is_ok()
-expect read(encode(nested(101))).map_error(.problem()) == Error(TooDeep)
+expect read(encode(nested(101))).map_error(.problem()) == Error(NestedTooDeep)
 expect mistake(List.repeat(0x2b, 1000)).starts_with("messages nested too deeply")
 
 two : List(U8)

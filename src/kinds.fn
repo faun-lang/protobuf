@@ -37,15 +37,16 @@ Int32 : [Int32].(
   default : Int
   default = 0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Int32, Wire, Nat) -> Result(Int, DecodeError)
   decode(_, wire, _) -> varint(wire).map(|bits| signed32(U32.wrap(bits)))
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Int32, List(U8), Int) -> List(U8)
   encode(_, bytes, value) -> append_varint(bytes, U64.wrap(signed32(U32.wrap(value))))
 )
@@ -63,15 +64,16 @@ Int64 : [Int64].(
   default : Int
   default = 0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Int64, Wire, Nat) -> Result(Int, DecodeError)
   decode(_, wire, _) -> varint(wire).map(signed64)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Int64, List(U8), Int) -> List(U8)
   encode(_, bytes, value) -> append_varint(bytes, U64.wrap(value))
 )
@@ -86,15 +88,16 @@ Uint32 : [Uint32].(
   default : U32
   default = 0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Uint32, Wire, Nat) -> Result(U32, DecodeError)
   decode(_, wire, _) -> varint(wire).map(U32.wrap)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Uint32, List(U8), U32) -> List(U8)
   encode(_, bytes, value) -> append_varint(bytes, U64.of_u32(value))
 )
@@ -109,15 +112,16 @@ Uint64 : [Uint64].(
   default : U64
   default = 0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Uint64, Wire, Nat) -> Result(U64, DecodeError)
   decode(_, wire, _) -> varint(wire)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Uint64, List(U8), U64) -> List(U8)
   encode(_, bytes, value) -> append_varint(bytes, value)
 )
@@ -135,15 +139,16 @@ Sint32 : [Sint32].(
   default : Int
   default = 0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Sint32, Wire, Nat) -> Result(Int, DecodeError)
   decode(_, wire, _) -> varint(wire).map(|bits| of_zigzag(U64.of_u32(U32.wrap(bits))))
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Sint32, List(U8), Int) -> List(U8)
   encode(_, bytes, value) -> append_varint(bytes, to_zigzag(signed32(U32.wrap(value))))
 )
@@ -161,15 +166,16 @@ Sint64 : [Sint64].(
   default : Int
   default = 0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Sint64, Wire, Nat) -> Result(Int, DecodeError)
   decode(_, wire, _) -> varint(wire).map(of_zigzag)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Sint64, List(U8), Int) -> List(U8)
   encode(_, bytes, value) -> append_varint(bytes, to_zigzag(signed64(U64.wrap(value))))
 )
@@ -184,15 +190,16 @@ Fixed32 : [Fixed32].(
   default : U32
   default = 0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Fixed32, Wire, Nat) -> Result(U32, DecodeError)
   decode(_, wire, _) -> fixed32(wire)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Fixed32, List(U8), U32) -> List(U8)
   encode(_, bytes, value) -> append_fixed32(bytes, value)
 )
@@ -207,15 +214,16 @@ Fixed64 : [Fixed64].(
   default : U64
   default = 0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Fixed64, Wire, Nat) -> Result(U64, DecodeError)
   decode(_, wire, _) -> fixed64(wire)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Fixed64, List(U8), U64) -> List(U8)
   encode(_, bytes, value) -> append_fixed64(bytes, value)
 )
@@ -232,15 +240,16 @@ Sfixed32 : [Sfixed32].(
   default : Int
   default = 0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Sfixed32, Wire, Nat) -> Result(Int, DecodeError)
   decode(_, wire, _) -> fixed32(wire).map(signed32)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Sfixed32, List(U8), Int) -> List(U8)
   encode(_, bytes, value) -> append_fixed32(bytes, U32.wrap(value))
 )
@@ -257,15 +266,16 @@ Sfixed64 : [Sfixed64].(
   default : Int
   default = 0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Sfixed64, Wire, Nat) -> Result(Int, DecodeError)
   decode(_, wire, _) -> fixed64(wire).map(signed64)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Sfixed64, List(U8), Int) -> List(U8)
   encode(_, bytes, value) -> append_fixed64(bytes, U64.wrap(value))
 )
@@ -280,15 +290,16 @@ Float : [Float].(
   default : F32
   default = 0.0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Float, Wire, Nat) -> Result(F32, DecodeError)
   decode(_, wire, _) -> fixed32(wire).map(F32.of_bits)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Float, List(U8), F32) -> List(U8)
   encode(_, bytes, value) -> append_fixed32(bytes, value.to_bits())
 )
@@ -303,15 +314,16 @@ Double : [Double].(
   default : F64
   default = 0.0
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Double, Wire, Nat) -> Result(F64, DecodeError)
   decode(_, wire, _) -> fixed64(wire).map(F64.of_bits)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Double, List(U8), F64) -> List(U8)
   encode(_, bytes, value) -> append_fixed64(bytes, value.to_bits())
 )
@@ -326,15 +338,16 @@ Boolean : [Boolean].(
   default : Bool
   default = False
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Boolean, Wire, Nat) -> Result(Bool, DecodeError)
   decode(_, wire, _) -> varint(wire).map(|bits| bits != 0)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Boolean, List(U8), Bool) -> List(U8)
   encode(_, bytes, value) -> bytes.append(if value then 1 else 0)
 )
@@ -353,15 +366,16 @@ Enum : [Enum].(
   default : a where a.of_int : Int -> a
   default = a.of_int(0)
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Enum, Wire, Nat) -> Result(a, DecodeError) where a.of_int : Int -> a
   decode(_, wire, _) -> varint(wire).map(|bits| a.of_int(signed32(U32.wrap(bits))))
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Enum, List(U8), a) -> List(U8) where a.to_int : a -> Int
   encode(_, bytes, value) -> append_varint(bytes, U64.wrap(value.to_int()))
 )
@@ -378,15 +392,16 @@ String : [String].(
   default : Str
   default = ""
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (String, Wire, Nat) -> Result(Str, DecodeError)
   decode(_, wire, _) -> Str.from_utf8(delimited(wire)?).or_else(|_| failed(NotUtf8))
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (String, List(U8), Str) -> List(U8)
   encode(_, bytes, value) -> append_delimited(bytes, value.to_utf8())
 )
@@ -401,15 +416,16 @@ Bytes : [Bytes].(
   default : List(U8)
   default = []
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Bytes, Wire, Nat) -> Result(List(U8), DecodeError)
   decode(_, wire, _) -> delimited(wire)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Bytes, List(U8), List(U8)) -> List(U8)
   encode(_, bytes, value) -> append_delimited(bytes, value)
 )
@@ -427,16 +443,17 @@ Message : [Message].(
   default : a where a.empty : a
   default = a.empty
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Message, Wire, Nat) -> Result(a, DecodeError) where Decodable(a)
   decode(_, Delimited(bytes) | Grouped(bytes), depth) -> merge_fields(a.empty, bytes, depth)
   decode(_, _, _) -> failed(WrongType)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Message, List(U8), a) -> List(U8) where Encodable(a)
   encode(_, bytes, value) -> append_delimited(bytes, encode_message(value))
 )
@@ -452,15 +469,16 @@ Group : [Group].(
   default : a where a.empty : a
   default = a.empty
 
-  # Reads the value inside at most as many messages as the number says.
+  # Reads an encoded value, in which messages may be nested as many levels
+  # deep as the number says.
   #
-  # Called by the methods of `Field`.
+  # Use `Field.read` instead, which calls this.
   decode : (Group, Wire, Nat) -> Result(a, DecodeError) where Decodable(a)
   decode(_, wire, depth) -> Message.decode(Message, wire, depth)
 
   # Returns the bytes with the value encoded after them.
   #
-  # Called by the methods of `Writer`.
+  # Use `Writer.write` instead, which calls this.
   encode : (Group, List(U8), a) -> List(U8) where Encodable(a)
   encode(_, bytes, value) -> bytes.concat(encode_message(value))
 )

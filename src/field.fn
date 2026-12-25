@@ -26,7 +26,14 @@ decode(bytes) -> merge_fields(a.empty, bytes, max_depth)
 # after it.
 #
 # Fails with the problem `Truncated` when more bytes are needed. See also
-# `encode_delimited`.
+# `encode_delimited`. With the `Person` of the first page:
+#
+# ```ruby
+# first : List(U8) -> Result((Person, List(U8)), DecodeError)
+# first(bytes) -> decode_delimited(bytes)
+# expect first([3, 0x0a, 1, 'A', 9]) == Ok((Person({name: "A", *Person.empty}), [9]))
+# expect first([3, 0x0a]).map_error(.problem()) == Error(Truncated)
+# ```
 decode_delimited : List(U8) -> Result((a, List(U8)), DecodeError) where Decodable(a)
 decode_delimited(bytes) -> (
   (wire, rest) = read_wire(bytes, 2).or_else(failed)?
@@ -35,6 +42,43 @@ decode_delimited(bytes) -> (
 )
 
 # A field of an encoded message: its number and its value.
+#
+# A message's `merge_field` reads the value in the way that suits the field's
+# definition:
+#
+# ```ruby
+# # message Team {
+# #   string name = 1;
+# #   repeated sint32 scores = 2;
+# #   Team rival = 3;
+# #   map<string, int32> ages = 4;
+# # }
+# Team : {
+#   name: Str,
+#   scores: List(Int),
+#   rival: Result(Team, [Missing]),
+#   ages: Map(Str, Int),
+#   unknown: List(U8)
+# }.(
+#   empty : Team
+#   empty =
+#     Team({name: "", scores: [], rival: Error(Missing), ages: Map.empty, unknown: []})
+#
+#   merge_field : (Team, Field) -> Result(Team, DecodeError)
+#   merge_field(team, field) -> field.number() is (
+#     1 then Ok(Team({name: field.read(String)?, *team}))
+#     2 then Ok(Team({scores: field.append_to(team.scores, Sint32)?, *team}))
+#     3 then Ok(Team({rival: Ok(field.merge_into(team.rival.ok_or(Team.empty))?), *team}))
+#     4 then Ok(Team({ages: field.insert_into(team.ages, String, Int32)?, *team}))
+#     _ then Ok(Team({unknown: team.unknown.concat(field.to_bytes()), *team}))
+#   )
+# )
+#
+# read : List(U8) -> Result(Team, DecodeError)
+# read(bytes) -> decode(bytes)
+# expect read([0x12, 2, 2, 3]).map(.scores) == Ok([1, -2])
+# expect read([0x22, 5, 0x0a, 1, 'A', 0x10, 7]).map(.ages) == Ok(Map.of_list([("A", 7)]))
+# ```
 Field : {number: Nat, wire: Wire, depth: Nat, bytes: List(U8)}.(
   # Returns the number that the field has in the message's definition.
   number : Field -> Nat
@@ -114,7 +158,7 @@ fold_fields :
   (a, List(U8), Nat, (a, Field) -> Result(a, DecodeError)) -> Result(a, DecodeError)
 fold_fields(message, [], _, _) -> Ok(message)
 fold_fields(message, bytes, depth, merge) -> (
-  depth > 0 else return failed(TooDeep)
+  depth > 0 else return failed(NestedTooDeep)
   (field, rest) = read_field(bytes, depth - 1)?
   fold_fields(merge(message, field)?, rest, depth, merge)
 )
@@ -142,7 +186,7 @@ expect read_tag([0]) == Error(Malformed)
 expect read_tag([0x88, 0x80, 0x80, 0x80, 0x80, 0]) == Error(Malformed)
 
 read_value :
-  (List(U8), Nat, Nat, Nat) -> Result((Wire, List(U8)), [Truncated, Malformed, TooDeep])
+  (List(U8), Nat, Nat, Nat) -> Result((Wire, List(U8)), [Truncated, Malformed, NestedTooDeep])
 read_value(bytes, number, 3, depth) -> (
   (end, rest) = read_group(bytes, number, depth)?
   Ok((Grouped(bytes.keep(bytes.size() - end.size())), rest))
@@ -152,9 +196,9 @@ read_value(bytes, _, wire_type, _) -> read_wire(bytes, wire_type)
 # Skips the fields of a group. Returns the bytes from the tag that ends it, and
 # those after the tag.
 read_group :
-  (List(U8), Nat, Nat) -> Result((List(U8), List(U8)), [Truncated, Malformed, TooDeep])
+  (List(U8), Nat, Nat) -> Result((List(U8), List(U8)), [Truncated, Malformed, NestedTooDeep])
 read_group(bytes, group, depth) -> (
-  depth > 0 else return Error(TooDeep)
+  depth > 0 else return Error(NestedTooDeep)
   ({number, wire_type}, after) = read_tag(bytes)?
   if wire_type == 4 & number == group return Ok((bytes, after))
   (_, rest) = read_value(after, number, wire_type, depth - 1)?

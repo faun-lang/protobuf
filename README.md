@@ -78,6 +78,11 @@ A name that Faun's prelude or the generated code has gets a `_`, so
   map fields.
 - **Unknown fields are kept,** as Google's implementations do, so a program
   can pass on messages from a newer one. A type written by hand may drop them.
+- **`google.protobuf.Timestamp` is a message like any other,** and not Faun's
+  `Timestamp`, which has no place for unknown fields and would turn seconds and
+  nanoseconds that do not belong together into another moment. To convert one, use
+  `Timestamp.of_unix_nanoseconds(at.seconds * 1000000000 + at.nanos)`.
+  `Duration` is the same.
 - **Every enum has `Unrecognized`,** also one that proto2 calls closed, so a new
   value from a sender is not an error.
 - **An error has a path.** `text that is not UTF-8 in field 4.1` is field 1 of
@@ -107,16 +112,17 @@ the text in an extension to be checked.
 
 ## Beside Rust's prost
 
-The time and the instructions this library takes as a multiple of those
-[prost](https://docs.rs/prost) takes, so below 1 is faster. Both programs also
-read their input and write their output. [`benchmarks`](benchmarks) has them.
+The time this library takes as a multiple of the time
+[prost](https://docs.rs/prost) takes, so below 1 is faster. The
+[benchmarks](https://github.com/faun-lang/benchmarks) repository has the
+programs, in `libraries/protobuf`. Rust is built with link-time optimization.
 
-| Task                                          | Time | Instructions |
-| --------------------------------------------- | ---- | ------------ |
-| decode orders: text, messages, a map          | 1.1x | 1.0x         |
-| decode and encode orders                      | 1.4x | 1.5x         |
-| decode series: packed numbers                 | 1.2x | 1.6x         |
-| decode and encode series                      | 1.4x | 2.0x         |
+| Case                                      | Faun / Rust |
+| ----------------------------------------- | ----------- |
+| Decode orders: text, messages and a map   | 1.0x        |
+| Encode series: packed numbers             | 1.8x        |
+| Decode series                             | 2.2x        |
+| Encode orders                             | 3.6x        |
 
 A message with more than about 100 fields is slow to build: the compiler takes
 seconds for 200.
